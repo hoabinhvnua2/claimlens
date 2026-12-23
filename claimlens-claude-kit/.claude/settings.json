@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh repo create *)",
+      "PowerShell(git push *)",
+      "PowerShell(gh repo create *)"
+    ],
+    "deny": ["Read(**/.env)"]
+  }
+}
