@@ -155,7 +155,7 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 | --- | --- | --- | --- |
 | Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | đã đo một lần |
 | Phiên bản prompt | bản mới hơn hay kém bản cũ | 15 | chưa |
-| Retrieval | recall@k, MRR | 17 | chưa |
+| Retrieval | recall@k, MRR | 17 | đã đo một lần |
 | Agent | kết luận, số tiền, trích dẫn | 20 | chưa |
 | Hồi quy | chất lượng có tụt sau khi đổi code | 21 | chưa |
 
