@@ -12,7 +12,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # File này nằm ở api/src/claimlens/, đi lên 3 cấp là thư mục gốc của repo.
@@ -26,6 +28,13 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://postgres:dev@127.0.0.1:5432/claimlens"
     upload_dir: str = "data/uploads"
+
+    # SecretStr: in ra hay ghi log chỉ thấy "**********", muốn lấy giá trị phải gọi
+    # get_secret_value(). Để trống thì SDK tự tìm cách đăng nhập khác trên máy.
+    anthropic_api_key: SecretStr | None = None
+    claude_model: str = "claude-opus-5-6"
+    # Mức "cố gắng" suy nghĩ của model: càng cao càng tốn token và chậm hơn.
+    claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
 
 @lru_cache

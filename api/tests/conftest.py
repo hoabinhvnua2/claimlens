@@ -18,10 +18,19 @@ Start it first: `docker compose up -d db`. Set TEST_DATABASE_URL to use another 
 #
 # KHÁI NIỆM: dependency_overrides
 # - Là gì: thay một dependency bằng bản khác khi test, giống overrideProvider() của NestJS.
+#
+# KHÁI NIỆM: đối tượng giả (fake)
+# - Là gì: object tự viết, có cùng "hình dạng" với cái thật ở phần code dùng tới. Giống mock
+#   trong Jest, nhưng ở đây chỉ là vài class nhỏ.
+# - Mạnh: test nhanh, miễn phí, tạo được lỗi theo ý. Yếu: không biết model thật trả lời ra sao;
+#   việc đó phải đo bằng eval (bài 08).
+# - Vì sao ở đây: test không được gọi mạng.
 
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from alembic import command
@@ -30,9 +39,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, make_url, text
 from sqlmodel import Session, create_engine
 
-from claimlens.config import get_settings
+from claimlens.ai import get_ai
+from claimlens.config import Settings, get_settings
 from claimlens.db import get_session
 from claimlens.main import app
+from claimlens.schemas import ClaimData, ExtractedItem
 
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 
@@ -89,8 +100,52 @@ def session(engine: Engine) -> Iterator[Session]:
         transaction.rollback()
 
 
+class FakeAI:
+    """Giả client.beta.messages.parse(). Test đổi câu trả lời bằng cách gán thuộc tính."""
+
+    def __init__(self) -> None:
+        self.data = ClaimData(
+            patient_name="Nguyen Van An",
+            hospital="Benh vien A",
+            admission_date=None,
+            discharge_date=None,
+            diagnosis="Flu",
+            total_vnd=500_000,
+            line_items=[ExtractedItem(description="Room", amount_vnd=500_000)],
+        )
+        self.stop_reason = "end_turn"
+        self.error: Exception | None = None  # gán lỗi để giả lập API hỏng
+        self.requests: list[dict[str, Any]] = []  # ghi lại tham số để test kiểm tra
+        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self.parse))
+
+    def parse(self, **request: Any) -> SimpleNamespace:
+        self.requests.append(request)
+        if self.error:
+            raise self.error
+        return SimpleNamespace(
+            stop_reason=self.stop_reason,
+            parsed_output=self.data,
+            model="fake-model",
+            usage=SimpleNamespace(input_tokens=100, output_tokens=20),
+        )
+
+
 @pytest.fixture
-def client(session: Session) -> Iterator[TestClient]:
+def fake_ai() -> FakeAI:
+    return FakeAI()
+
+
+@pytest.fixture
+def client(session: Session, fake_ai: FakeAI) -> Iterator[TestClient]:
     app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_ai] = lambda: fake_ai
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def upload_dir(client: TestClient, tmp_path: Path) -> Path:
+    # File upload vào thư mục tạm (tmp_path là fixture có sẵn của pytest).
+    # Fixture `client` sẽ gỡ override sau khi test xong.
+    app.dependency_overrides[get_settings] = lambda: Settings(upload_dir=str(tmp_path))
+    return tmp_path

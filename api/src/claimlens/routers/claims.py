@@ -1,3 +1,12 @@
+# KHÁI NIỆM: BackgroundTasks và mã 202
+# - Là gì: việc FastAPI chạy SAU khi đã trả response. 202 Accepted nghĩa là "đã nhận, đang làm".
+#   Gần giống gọi một async function mà không await trong NestJS.
+# - Mạnh: client không phải chờ Claude vài giây; không cần cài thêm gì. Yếu: server tắt giữa chừng
+#   là mất việc, hồ sơ kẹt ở "extracting"; không tự thử lại.
+# - Khi nào dùng: việc ngắn, mất cũng làm lại được. Việc quan trọng dùng hàng đợi (Celery, giống
+#   BullMQ) có lưu việc và thử lại.
+# - Vì sao ở đây: dự án học, chạy một máy.
+#
 # KHÁI NIỆM: nhận và trả file
 # - UploadFile: file client gửi lên dạng multipart, giống FileInterceptor (multer) của NestJS.
 #   Mạnh: file lớn không chiếm hết RAM. Yếu: tên và content_type do client khai, không tin được.
@@ -29,11 +38,12 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlmodel import col, select
 
-from claimlens.deps import SessionDep, SettingsDep
+from claimlens.deps import AIDep, SessionDep, SettingsDep
+from claimlens.extraction import process_claim
 from claimlens.masking import mask_name, mask_name_in_text
 from claimlens.models import (
     AuditLog,
@@ -60,11 +70,13 @@ ALLOWED = {
 LOCKED = {ClaimStatus.EXTRACTING, ClaimStatus.APPROVED, ClaimStatus.REJECTED}
 
 
-@router.post("", status_code=201, response_model=ClaimRead)
+@router.post("", status_code=202, response_model=ClaimRead)
 def upload_claim(
     file: UploadFile,
     session: SessionDep,
     settings: SettingsDep,
+    ai: AIDep,
+    background: BackgroundTasks,
     policy_id: Annotated[str | None, Form()] = None,
 ):
     if policy_id is not None and session.get(Policy, policy_id) is None:
@@ -99,6 +111,11 @@ def upload_claim(
     session.add(claim)
     session.commit()
     session.refresh(claim)  # đọc lại để lấy id do database sinh ra
+
+    assert claim.id is not None  # đã lưu nên chắc chắn có id (cho mypy)
+    # Chỉ xếp lịch ở đây; process_claim chạy sau khi response đã gửi đi.
+    # get_bind(): đưa cho việc nền cùng database với request này.
+    background.add_task(process_claim, claim.id, session.get_bind(), ai, settings)
     return claim
 
 

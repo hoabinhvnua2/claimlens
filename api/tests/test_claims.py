@@ -1,24 +1,13 @@
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from claimlens.config import Settings, get_settings
-from claimlens.main import app
 from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem, Policy
 from claimlens.routers.claims import MAX_BYTES
 
 PDF = b"%PDF-1.4 test"
-
-
-@pytest.fixture
-def upload_dir(client: TestClient, tmp_path: Path) -> Iterator[Path]:
-    # File upload vào thư mục tạm (tmp_path là fixture có sẵn của pytest).
-    # Fixture `client` sẽ gỡ override sau khi test xong.
-    app.dependency_overrides[get_settings] = lambda: Settings(upload_dir=str(tmp_path))
-    yield tmp_path
 
 
 def test_list_is_empty(client: TestClient) -> None:
@@ -61,7 +50,7 @@ def test_upload_stores_file(client: TestClient, session: Session, upload_dir: Pa
         data={"policy_id": "P-001"},
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     assert response.json()["status"] == "uploaded"
     assert response.json()["policy_id"] == "P-001"
     assert "file_path" not in response.json()
