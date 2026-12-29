@@ -205,6 +205,21 @@ def test_patch_decided_claim_returns_409(
     assert client.patch(f"/claims/{claim.id}", json={"hospital": "B"}).status_code == 409
 
 
+def test_patch_moves_failed_claim_to_review(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.FAILED)
+    url = f"/claims/{claim.id}"
+
+    unchanged = client.patch(url, json={"hospital": None})  # đang là None nên không đổi gì
+    edited = client.patch(url, json={"hospital": "A"})
+
+    assert unchanged.json()["status"] == "failed"
+    assert edited.json()["status"] == "needs_review"
+    assert edited.json()["warnings"] != []  # các ô còn thiếu vẫn được nhắc
+    [log] = audit_logs(session)
+    assert log.changes == {"hospital": [None, "A"], "status": ["failed", "needs_review"]}
+    assert client.post(f"{url}/decision", json={"decision": "rejected"}).status_code == 200
+
+
 def test_patch_missing_claim_returns_404(client: TestClient) -> None:
     assert client.patch("/claims/999", json={}).status_code == 404
 
@@ -249,6 +264,19 @@ def test_detail_shows_the_decision_and_its_note(client: TestClient, session: Ses
     assert response["decision"]["actor"] == "an"
     assert response["decision"]["note"] == "N*** V*** A*** thiếu giấy ra viện"
     assert response["patient_name"] == "N*** V*** A***"
+
+
+def test_detail_masks_a_note_stored_before_masking_improved(
+    client: TestClient, session: Session
+) -> None:
+    claim = add_claim(session, status=ClaimStatus.REJECTED, patient_name="Nguyễn Văn An")
+    changes = {"status": ["needs_review", "rejected"], "note": [None, "Nguyen Van An thiếu giấy"]}
+    session.add(AuditLog(claim_id=claim.id, action="decision", actor="an", changes=changes))
+    session.commit()
+
+    decision = client.get(f"/claims/{claim.id}").json()["decision"]
+
+    assert decision["note"] == "N*** V*** A*** thiếu giấy"
 
 
 def test_decision_requires_needs_review(client: TestClient, session: Session) -> None:

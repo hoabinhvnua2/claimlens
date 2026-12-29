@@ -69,7 +69,9 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
       {/* Đã quyết định thì kết quả là điều cần thấy đầu tiên, nên đưa lên trên. */}
       {claim.decision && decision}
       {claim.status === "failed" && (
-        <p className="alert error">AI không đọc được hồ sơ này. Bạn có thể nhập tay.</p>
+        <p className="alert error">
+          AI không đọc được hồ sơ này. Bạn nhập tay rồi lưu, hồ sơ sẽ chuyển sang chờ duyệt.
+        </p>
       )}
       {claim.warnings.length > 0 && (
         <div className="alert warning">

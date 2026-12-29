@@ -162,6 +162,9 @@ def with_decision(claim: Claim, session: SessionDep) -> ClaimDetail:
     ).first()  # mỗi hồ sơ chỉ được quyết định một lần
     if log:
         note = log.changes.get("note", [None, None])[1]  # [giá trị cũ, giá trị mới]
+        if note is not None:
+            # Che lại khi đọc: ghi chú cũ được lưu lúc hàm che tên còn bỏ sót nhiều cách viết.
+            note = mask_name_in_text(note, claim.patient_name)
         detail.decision = DecisionRead(actor=log.actor, at=log.at, note=note)
     return detail
 
@@ -193,6 +196,11 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer
     updates = {name: value for name, value in sent.items() if getattr(claim, name) != value}
     if not updates:
         return claim  # không đổi gì thì không ghi audit log
+
+    # AI không đọc được nhưng người duyệt đã nhập tay: từ đây xử lý như hồ sơ bình thường.
+    # Đây không phải là quyết định; duyệt hay từ chối vẫn phải qua route decision.
+    if claim.status == ClaimStatus.FAILED:
+        updates["status"] = ClaimStatus.NEEDS_REVIEW
 
     # Phải tạo log TRƯỚC khi sửa claim, nếu không sẽ mất giá trị cũ.
     log = AuditLog(
