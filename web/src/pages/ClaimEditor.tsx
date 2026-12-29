@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { patchClaim } from "../api";
 import { LeaveGuard } from "../components/LeaveGuard";
-import { changedFields, hasInvalidTotal, parseMoney, toDraft, type Draft } from "../draft";
+import { changedFields, hasInvalidTotal, parseMoney, rebaseDraft, toDraft, type Draft } from "../draft";
 import { messageOf, money } from "../format";
 import { useClaimMutation } from "../queries";
 import type { Claim, ClaimPatch } from "../types";
@@ -19,9 +19,20 @@ const FIELDS: { name: keyof Draft; label: string; type?: string; wide?: boolean 
 
 export function ClaimEditor({ claim }: { claim: Claim }) {
   const [draft, setDraft] = useState(() => toDraft(claim));
+  // Bản hồ sơ mà draft đang dựa vào. Cache có thể đưa bản cũ trước, bản mới về sau.
+  const [base, setBase] = useState(claim);
+  const [conflict, setConflict] = useState(false);
+  if (claim !== base) {
+    // setState ngay khi render: React bỏ kết quả này và render lại luôn, nên màn hình không có
+    // lúc nào so draft cũ với hồ sơ mới (dùng useEffect thì sẽ có một nhịp như vậy).
+    const rebased = rebaseDraft(base, claim, draft);
+    setBase(claim);
+    setDraft(rebased.draft);
+    setConflict(rebased.conflict);
+  }
   // Ghi chú nằm ở đây (không ở DecisionPanel) để rời trang cũng được cảnh báo.
   const [note, setNote] = useState("");
-  const save = useClaimMutation((patch: ClaimPatch) => patchClaim(claim.id, patch));
+  const save = useClaimMutation(claim.id, (patch: ClaimPatch) => patchClaim(claim.id, patch));
 
   // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
   const editable = claim.status === "needs_review" || claim.status === "failed";
@@ -34,7 +45,12 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (invalidTotal) return;
-    save.mutate(patch, { onSuccess: (updated) => setDraft(toDraft(updated)) });
+    save.mutate(patch, { onSuccess: resetDraft });
+  }
+
+  function resetDraft(saved: Claim) {
+    setDraft(toDraft(saved));
+    setConflict(false);
   }
 
   const unsaved = (editable && dirty) || (!claim.decision && note.trim() !== "");
@@ -98,6 +114,11 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
             </label>
           ))}
         </div>
+        {conflict && dirty && (
+          <p className="alert warning">
+            Người khác vừa sửa cùng ô với bạn. Lưu sẽ thay giá trị của họ; bấm Hoàn tác để xem.
+          </p>
+        )}
         {save.error && <p className="alert error">{messageOf(save.error)}</p>}
         {editable && (
           <div className="actions">
@@ -105,7 +126,7 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
               type="button"
               className="btn"
               disabled={!dirty || save.isPending}
-              onClick={() => setDraft(toDraft(claim))}
+              onClick={() => resetDraft(claim)}
             >
               Hoàn tác
             </button>

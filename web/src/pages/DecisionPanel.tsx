@@ -16,7 +16,9 @@ interface Props {
 export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
   // Quyết định không hoàn tác được, nên bấm một lần chỉ chọn, bấm xác nhận mới gửi.
   const [confirming, setConfirming] = useState<Decision | null>(null);
-  const decide = useClaimMutation((decision: Decision) => decideClaim(claim.id, decision, note));
+  const decide = useClaimMutation(claim.id, (decision: Decision) =>
+    decideClaim(claim.id, decision, note),
+  );
 
   if (claim.decision) {
     return (

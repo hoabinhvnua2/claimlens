@@ -48,6 +48,30 @@ export function parseMoney(text: string): number | null | "invalid" {
 // Chuỗi rỗng, toàn khoảng trắng và null đều là "không có giá trị".
 const clean = (text: string | null) => text?.trim() || null;
 
+/**
+ * Server có bản hồ sơ mới trong khi form đang mở (người khác vừa sửa).
+ * Ô chưa đụng tới lấy giá trị mới, ô người duyệt đã sửa thì giữ nguyên. Giống git rebase.
+ * conflict: có ô mà cả hai bên cùng sửa và ra kết quả khác nhau.
+ */
+export function rebaseDraft(base: Claim, latest: Claim, draft: Draft) {
+  const edited = changedFields(base, draft);
+  const before = toDraft(base);
+  const merged = toDraft(latest);
+  const kept: (keyof Draft)[] = [];
+  for (const name of Object.keys(merged) as (keyof Draft)[]) {
+    const isEdited = name in edited || (name === "total_vnd" && hasInvalidTotal(base, draft));
+    if (!isEdited) continue;
+    if (merged[name] !== before[name]) kept.push(name);
+    merged[name] = draft[name];
+  }
+  // Hai bên sửa giống hệt nhau thì không còn là khác biệt, nên không tính là xung đột.
+  const remaining = changedFields(latest, merged);
+  const conflict = kept.some(
+    (name) => name in remaining || (name === "total_vnd" && hasInvalidTotal(latest, merged)),
+  );
+  return { draft: merged, conflict };
+}
+
 /** Ô tổng tiền đã bị sửa thành thứ không đọc được. Giá trị cũ chưa đụng tới thì không báo. */
 export const hasInvalidTotal = (claim: Claim, draft: Draft) =>
   draft.total_vnd !== toDraft(claim).total_vnd && parseMoney(draft.total_vnd) === "invalid";

@@ -36,19 +36,27 @@ const claim: Claim = {
 /** Các request app đã gửi, ví dụ "PATCH /api/claims/1". */
 let sent: { call: string; body: unknown }[] = [];
 let status = 200;
+/** Hồ sơ đang nằm trên server giả; test đổi nó để giả làm người duyệt khác. */
+let stored = claim;
+let decisionStatus = 200;
 
 beforeEach(() => {
   sent = [];
   status = 200;
+  stored = claim;
+  decisionStatus = 200;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
     sent.push({ call: `${init.method ?? "GET"} ${url}`, body });
     if (status !== 200) return Response.json({ detail: "lỗi" }, { status });
+    if (url.endsWith("/decision") && decisionStatus !== 200) {
+      return Response.json({ detail: "lỗi" }, { status: decisionStatus });
+    }
     if (url.endsWith("/file")) return new Response("%PDF", { headers: {} });
     if (url.startsWith("/api/claims?")) {
       return Response.json({ items: [claim], total: 45, counts: { needs_review: 45 } });
     }
-    return Response.json({ ...claim, ...(body as object) });
+    return Response.json({ ...stored, ...(body as object) });
   });
   // jsdom không có hai hàm này.
   URL.createObjectURL = () => "blob:test";
@@ -114,6 +122,33 @@ it("sends a decision only after it is confirmed", async () => {
       note: null,
     }),
   );
+});
+
+it("does not treat another reviewer's correction as an edit", async () => {
+  queryClient.setQueryData(["claim", 1], claim); // bản cũ còn trong cache
+  stored = { ...claim, total_vnd: 600_000 };
+  open("/claims/1");
+
+  const total = await screen.findByLabelText<HTMLInputElement>(/Tổng chi phí/);
+  expect(total.value).toBe("500000");
+  await vi.waitFor(() => expect(total.value).toBe("600000"));
+  expect(button("Duyệt").disabled).toBe(false);
+});
+
+it("shows the other reviewer's decision after a 409", async () => {
+  const { user } = open("/claims/1");
+  await user.click(await screen.findByRole("button", { name: "Từ chối" }));
+  decisionStatus = 409;
+  stored = {
+    ...claim,
+    status: "approved",
+    decision: { actor: "binh", at: "2026-12-29T01:00:00Z", note: null },
+  };
+
+  await user.click(button("Xác nhận"));
+
+  await screen.findByText(/Đã duyệt bởi binh/);
+  expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
 });
 
 it("asks before leaving with unsaved changes", async () => {

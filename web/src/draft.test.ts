@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { errorMessage } from "./api";
-import { changedFields, hasInvalidTotal, parseMoney, toDraft } from "./draft";
+import { changedFields, hasInvalidTotal, parseMoney, rebaseDraft, toDraft } from "./draft";
 import type { Claim } from "./types";
 
 const claim: Claim = {
@@ -42,6 +42,28 @@ describe("changedFields", () => {
     expect(changedFields(claim, draft)).toEqual({});
     expect(hasInvalidTotal(claim, draft)).toBe(true);
     expect(hasInvalidTotal(claim, toDraft(claim))).toBe(false);
+  });
+});
+
+describe("rebaseDraft", () => {
+  const latest = { ...claim, total_vnd: 6_080_000 };
+
+  it("takes the new value where the reviewer edited nothing, and keeps their edits", () => {
+    const draft = { ...toDraft(claim), diagnosis: "Viêm phổi" };
+
+    const result = rebaseDraft(claim, latest, draft);
+
+    expect(result.conflict).toBe(false);
+    expect(changedFields(latest, result.draft)).toEqual({ diagnosis: "Viêm phổi" });
+  });
+
+  it("reports a conflict only when both changed a field to different values", () => {
+    const other = { ...toDraft(claim), total_vnd: "7.000.000" };
+    const same = { ...toDraft(claim), total_vnd: "6.080.000" };
+
+    expect(rebaseDraft(claim, latest, other).conflict).toBe(true);
+    expect(rebaseDraft(claim, latest, other).draft.total_vnd).toBe("7.000.000");
+    expect(rebaseDraft(claim, latest, same).conflict).toBe(false);
   });
 });
 

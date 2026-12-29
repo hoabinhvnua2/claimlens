@@ -51,13 +51,20 @@ export const useClaimFile = (id: number) =>
   useQuery({ queryKey: ["file", id], queryFn: () => getFile(id), staleTime: Infinity });
 
 /** Dùng cho sửa và duyệt: server trả hồ sơ mới, ghi thẳng vào cache và làm mới danh sách. */
-export function useClaimMutation<Input>(action: (input: Input) => Promise<Claim>) {
+export function useClaimMutation<Input>(id: number, action: (input: Input) => Promise<Claim>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: action,
     onSuccess: (claim) => {
       client.setQueryData(["claim", claim.id], claim);
       client.invalidateQueries({ queryKey: ["claims"] });
+    },
+    onError: (error) => {
+      // 409: hồ sơ đã đổi trạng thái (người khác duyệt trước). Tải lại để thấy kết quả thật.
+      if (error instanceof ApiError && error.status === 409) {
+        client.invalidateQueries({ queryKey: ["claim", id] });
+        client.invalidateQueries({ queryKey: ["claims"] });
+      }
     },
   });
 }
