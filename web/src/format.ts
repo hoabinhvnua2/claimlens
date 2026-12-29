@@ -15,5 +15,7 @@ export const isPending = (status: Status) => status === "uploaded" || status ===
 export const money = (amount: number | null) =>
   amount === null ? "" : `${amount.toLocaleString("vi-VN")} đ`;
 
+export const dateTime = (iso: string) => new Date(iso).toLocaleString("vi-VN");
+
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Lỗi không rõ";

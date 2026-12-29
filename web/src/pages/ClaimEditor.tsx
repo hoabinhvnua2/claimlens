@@ -1,0 +1,100 @@
+import { useState, type FormEvent } from "react";
+import { patchClaim } from "../api";
+import { changedFields, parseMoney, toDraft, type Draft } from "../draft";
+import { messageOf, money } from "../format";
+import { useClaimMutation } from "../queries";
+import type { Claim, ClaimPatch } from "../types";
+import { DecisionPanel } from "./DecisionPanel";
+import { LineItems } from "./LineItems";
+
+const FIELDS: { name: keyof Draft; label: string; type?: string; wide?: boolean }[] = [
+  { name: "patient_name", label: "Người bệnh", wide: true },
+  { name: "hospital", label: "Bệnh viện", wide: true },
+  { name: "admission_date", label: "Ngày vào viện", type: "date" },
+  { name: "discharge_date", label: "Ngày ra viện", type: "date" },
+  { name: "diagnosis", label: "Chẩn đoán", wide: true },
+  { name: "total_vnd", label: "Tổng chi phí ghi trên giấy (đ)", wide: true },
+];
+
+export function ClaimEditor({ claim }: { claim: Claim }) {
+  const [draft, setDraft] = useState(() => toDraft(claim));
+  const save = useClaimMutation((patch: ClaimPatch) => patchClaim(claim.id, patch));
+
+  // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
+  const editable = claim.status === "needs_review" || claim.status === "failed";
+  const patch = changedFields(claim, draft);
+  const dirty = Object.keys(patch).length > 0;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate(patch, { onSuccess: (updated) => setDraft(toDraft(updated)) });
+  }
+
+  const decision = <DecisionPanel claim={claim} blocked={dirty || save.isPending} />;
+
+  return (
+    <>
+      {/* Đã quyết định thì kết quả là điều cần thấy đầu tiên, nên đưa lên trên. */}
+      {claim.decision && decision}
+      {claim.status === "failed" && (
+        <p className="alert error">AI không đọc được hồ sơ này. Bạn có thể nhập tay.</p>
+      )}
+      {claim.warnings.length > 0 && (
+        <div className="alert warning">
+          <strong>Cần kiểm tra</strong>
+          <ul>
+            {claim.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <form className="card" onSubmit={submit}>
+        <h2>Thông tin đọc được</h2>
+        <div className="grid">
+          {FIELDS.map(({ name, label, type, wide }) => (
+            <label key={name} className={wide ? "field wide" : "field"}>
+              {label}
+              <input
+                type={type ?? "text"}
+                inputMode={name === "total_vnd" ? "numeric" : undefined}
+                className={name in patch ? "changed" : undefined}
+                value={draft[name]}
+                placeholder={
+                  name === "patient_name" && claim.patient_name
+                    ? `${claim.patient_name} (gõ tên mới để thay)`
+                    : undefined
+                }
+                disabled={!editable || save.isPending}
+                onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+              />
+              {name === "total_vnd" && (
+                <span className="muted">{money(parseMoney(draft.total_vnd))}</span>
+              )}
+            </label>
+          ))}
+        </div>
+        {save.error && <p className="alert error">{messageOf(save.error)}</p>}
+        {editable && (
+          <div className="actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={!dirty || save.isPending}
+              onClick={() => setDraft(toDraft(claim))}
+            >
+              Hoàn tác
+            </button>
+            <button type="submit" className="btn primary" disabled={!dirty || save.isPending}>
+              {save.isPending ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </div>
+        )}
+      </form>
+
+      <LineItems items={claim.line_items} declaredTotal={claim.total_vnd} />
+      {!claim.decision && decision}
+    </>
+  );
+}

@@ -1,17 +1,6 @@
 // Mọi lời gọi backend đi qua file này, nên key chỉ được gắn ở một chỗ.
-//
-// KHÁI NIỆM: sessionStorage để giữ API key
-// - Là gì: giống localStorage nhưng mất khi đóng tab.
-// - Mạnh: key không nằm lại trên máy. Yếu: script chèn vào trang (XSS) vẫn đọc được; hệ thống
-//   thật dùng đăng nhập và cookie HttpOnly.
-// - Vì sao không dùng biến VITE_: giá trị đó được chép thẳng vào file JavaScript gửi cho mọi người.
+import { getKey, setKey } from "./auth";
 import type { Claim, ClaimPatch, ClaimRow } from "./types";
-
-const KEY = "claimlens-api-key";
-
-export const getKey = () => sessionStorage.getItem(KEY);
-export const setKey = (key: string) => sessionStorage.setItem(KEY, key);
-export const clearKey = () => sessionStorage.removeItem(KEY);
 
 export class ApiError extends Error {
   constructor(
@@ -39,6 +28,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   headers.set("x-api-key", getKey() ?? "");
   const response = await fetch(`/api${path}`, { ...init, headers });
   if (!response.ok) {
+    if (response.status === 401) setKey(null); // key sai: quay lại màn hình đăng nhập
     const body = await response.json().catch(() => null);
     throw new ApiError(response.status, errorMessage(body, response.status));
   }
