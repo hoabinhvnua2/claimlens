@@ -24,11 +24,18 @@ Bí quá 20 phút thì hỏi. Khi hỏi, dán nguyên lỗi và nói bạn đã 
 | [06. Trích xuất bằng LLM](06-trich-xuat.md) | gọi Claude, structured output | [ ] |
 | [07. Quy tắc bằng code](07-quy-tac.md) | hàm thuần, viết test trước | [ ] |
 | [08. Đánh giá độ chính xác](08-danh-gia.md) | eval | [ ] |
+| [15. Prompt engineering](15-prompt.md) | phiên bản prompt, đo từng thay đổi | [ ] |
 | [09. Bảo mật](09-bao-mat.md) | xác thực, che dữ liệu, log | [ ] |
+| [16. Embedding và pgvector](16-embedding-pgvector.md) | chunking, vector search | [ ] |
+| [17. Đo retrieval](17-danh-gia-retrieval.md) | recall@k, MRR | [ ] |
+| [18. Hybrid search và rerank](18-hybrid-rerank.md) | cải thiện RAG bằng số đo | [ ] |
 | [10. Màn hình duyệt](10-giao-dien.md) | React nối API | [ ] |
 | [11. Agent](11-agent.md) | tool use, vòng lặp agent, guardrail | [ ] |
+| [19. RAG trong agent](19-rag-trong-agent.md) | grounding, trích dẫn | [ ] |
+| [20. Đánh giá agent](20-danh-gia-agent.md) | eval agent, LLM judge | [ ] |
 | [12. MCP server](12-mcp.md) | giao thức MCP | [ ] |
 | [13. CI và phát hành](13-ci-phat-hanh.md) | GitHub Actions, README | [ ] |
+| [21. Vận hành](21-van-hanh.md) | chi phí, độ trễ, eval hồi quy | [ ] |
 | [14. Memory](14-memory.md) | trí nhớ dài hạn cho agent | [ ] |
 
-Làm theo thứ tự. Bài 12 và 14 có thể để sau.
+Làm theo thứ tự **trong bảng** (bài 15 đến 21 được thêm sau nên số không liên tục). Bài 12 và 14 có thể để sau.

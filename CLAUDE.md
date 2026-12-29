@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ClaimLens: AI-assisted review of hospital insurance claims. Personal project on synthetic data.
 
-## Current state (2026-12-23)
+## Current state (2026-12-29)
 
-Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. Claim routes, extraction, rules, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
+Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. In lesson 04, claim upload, list, detail and file routes exist; `PATCH` and decisions do not. Extraction, rules, retrieval, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
 
-The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`). The older private notes in `claimlens-claude-kit/notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `claimlens-claude-kit/CLAUDE.local.md` says how to work with the owner.
+The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`, whose row order is the study order). The older private notes in `claimlens-claude-kit/notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `claimlens-claude-kit/CLAUDE.local.md` says how to work with the owner.
 
 ## How to work here
 
@@ -45,6 +45,8 @@ A claim moves through these stages:
 3. `rules.check_claim` produces warnings, both after extraction and after every `PATCH`.
 4. On request, `agent.py` looks up the policy, has code compute the payout and ends with a `submit_proposal` tool call (`approve`, `reject` or `needs_more_info`), recorded in the audit log.
 5. A reviewer corrects, approves or rejects. This is the only path that changes a claim's decision.
+
+Retrieval (lessons 16 to 19): made-up policy wording is split into clauses, embedded with Voyage AI and stored with pgvector. The agent searches only the claim's own policy, cites the clauses it relies on, and `check_proposal` rejects citations that no search returned. The RAG pipeline is written by hand, without a framework.
 
 `tools.py` holds the lookup and payout functions shared by the agent and `mcp_server.py`; the MCP server exposes only the read tools and adds no logic of its own. `memory.py` (last task, optional) gives the agent reviewer notes from the same hospital.
 
