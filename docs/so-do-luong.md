@@ -23,7 +23,7 @@ flowchart LR
     reviewer -.-> web -.-> api
     api --> db
     api --> disk
-    api -->|trích xuất, chưa gọi thật| claude
+    api -->|trích xuất| claude
     api --> rules
     api -.-> agent
     agent -.-> claude
@@ -133,10 +133,10 @@ flowchart LR
 ```
 
 Cả ba ô đầu đều là **prompt**: sửa ô nào cũng có thể đổi kết quả, nên đổi xong phải đo lại.
-Hiện mới có **một phiên bản, chưa đo lần nào**. Bài 15 sẽ tách prompt ra `prompts/` và đánh số
+Hiện mới có **một phiên bản, đo một lần**. Bài 15 sẽ tách prompt ra `prompts/` và đánh số
 phiên bản.
 
-## 7. Eval: đo rồi mới sửa (code đã có, chưa đo lần nào)
+## 7. Eval: đo rồi mới sửa (đã đo một lần, xem `ket-qua-eval.md`)
 
 ```mermaid
 flowchart TD
@@ -153,7 +153,7 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 
 | Eval | Đo cái gì | Bài | Đã có |
 | --- | --- | --- | --- |
-| Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | `scripts/evaluate.py` và đáp án, chưa chạy thật |
+| Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | đã đo một lần |
 | Phiên bản prompt | bản mới hơn hay kém bản cũ | 15 | chưa |
 | Retrieval | recall@k, MRR | 17 | chưa |
 | Agent | kết luận, số tiền, trích dẫn | 20 | chưa |
