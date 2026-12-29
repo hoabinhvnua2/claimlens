@@ -15,9 +15,11 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
 from sqlalchemy import JSON, BigInteger, Column, DateTime
 from sqlmodel import Field, Relationship, SQLModel
+
+from claimlens.masking import mask_name
 
 # Tiền là số nguyên VND. Dùng BigInteger vì cột integer thường chỉ chứa tới khoảng 2,1 tỷ.
 
@@ -101,7 +103,9 @@ class ClaimUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Trường nào cũng có mặc định None để client chỉ cần gửi trường muốn sửa.
-    patient_name: str | None = None
+    # pattern: không nhận dấu "*". API trả tên đã che ("N*** V***"); nếu client gửi nguyên chuỗi
+    # đó lại thì tên thật trong database sẽ bị ghi đè mất.
+    patient_name: str | None = Field(default=None, schema_extra={"pattern": r"^[^*]*$"})
     hospital: str | None = None
     admission_date: date | None = None
     discharge_date: date | None = None
@@ -132,6 +136,16 @@ class ClaimDetail(ClaimRead):
     discharge_date: date | None
     diagnosis: str | None
     line_items: list[LineItemRead]
+    patient_name: str | None
+
+    # KHÁI NIỆM: field_serializer
+    # - Là gì: hàm đổi giá trị một trường ngay lúc xuất ra JSON, giống @Transform() của
+    #   class-transformer.
+    # - Mạnh: che ở MỘT chỗ, route nào trả ClaimDetail cũng được che. Yếu: nhìn route không thấy.
+    # - Vì sao ở đây: database giữ tên thật (để đối chiếu), chỉ bản gửi ra ngoài bị che.
+    @field_serializer("patient_name")
+    def hide_patient_name(self, name: str | None) -> str | None:
+        return mask_name(name)
 
 
 # ========= Decision =======

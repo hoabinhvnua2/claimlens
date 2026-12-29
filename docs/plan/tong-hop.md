@@ -58,7 +58,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 - 🟡 08. Đánh giá độ chính xác: đã đo lần đầu (xem `docs/ket-qua-eval.md`), **chưa so model khác**, chờ bạn trả lời câu hỏi ôn
 - ⬜ 15. Prompt engineering
-- ⬜ 09. Bảo mật
+- 🟡 09. Bảo mật: xong và có test, **chờ bạn trả lời câu hỏi ôn**
 
 ### Chặng 3. RAG
 

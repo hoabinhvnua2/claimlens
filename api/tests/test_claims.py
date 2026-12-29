@@ -31,7 +31,7 @@ def test_detail_hides_private_fields(client: TestClient, session: Session) -> No
 
     assert body["line_items"] == [{"description": "Room", "amount_vnd": 500_000}]
     assert "file_path" not in body
-    assert "patient_name" not in body
+    assert body["patient_name"] == "N*** V*** A***"
 
 
 def test_missing_claim_returns_404(client: TestClient) -> None:
@@ -162,12 +162,14 @@ def test_patch_masks_patient_name(client: TestClient, session: Session) -> None:
 
     response = client.patch(f"/claims/{claim.id}", json={"patient_name": "Tran Thi Binh"})
 
-    assert "patient_name" not in response.json()
+    assert response.json()["patient_name"] == "T*** T*** B***"
     [log] = audit_logs(session)
     assert log.changes == {"patient_name": ["N*** V*** A***", "T*** T*** B***"]}
 
 
-@pytest.mark.parametrize("body", [{"status": "approved"}, {"total_vnd": -1}])
+@pytest.mark.parametrize(
+    "body", [{"status": "approved"}, {"total_vnd": -1}, {"patient_name": "N*** V*** A***"}]
+)
 def test_patch_rejects_bad_body(client: TestClient, session: Session, body: dict) -> None:
     claim = add_claim(session)
 

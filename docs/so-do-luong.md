@@ -165,4 +165,5 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 
 - Server tắt giữa lúc đọc: hồ sơ kẹt ở `extracting`, chưa có gì cứu.
 - Người duyệt vẫn chấp nhận được hồ sơ còn cảnh báo (chỉ agent sau này bị cấm đề xuất duyệt).
-- Chưa có đăng nhập: `actor` trong audit log đang ghi cứng là `reviewer` (bài 09).
+- Xác thực chỉ bằng API key cố định: không hết hạn, không phân quyền. Mọi route `/claims` cần
+  header `x-api-key` (bài 09).

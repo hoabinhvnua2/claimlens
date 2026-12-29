@@ -7,9 +7,11 @@
 
 from fastapi import FastAPI
 
+from claimlens.request_log import setup_logging
 from claimlens.routers import claims
 
 app = FastAPI(title="ClaimLens API")
+setup_logging(app)
 app.include_router(claims.router)
 
 

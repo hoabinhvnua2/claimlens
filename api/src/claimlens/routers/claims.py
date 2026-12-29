@@ -38,10 +38,11 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlmodel import col, select
 
+from claimlens.auth import ReviewerDep, require_reviewer
 from claimlens.deps import AIDep, SessionDep, SettingsDep
 from claimlens.extraction import process_claim
 from claimlens.masking import mask_name, mask_name_in_text
@@ -57,7 +58,9 @@ from claimlens.models import (
 )
 from claimlens.rules import check_claim
 
-router = APIRouter(prefix="/claims", tags=["claims"])
+# dependencies=[...] ở router: MỌI route trong file đều phải có key, kể cả route thêm sau này,
+# nên không thể quên. Giống @UseGuards() đặt trên cả controller.
+router = APIRouter(prefix="/claims", tags=["claims"], dependencies=[Depends(require_reviewer)])
 
 MAX_BYTES = 10 * 1024 * 1024  # 10 MB
 # content type client khai -> (đuôi file, các byte đầu của loại file đó)
@@ -147,7 +150,8 @@ def get_claim_file(claim_id: int, session: SessionDep):
 
 
 @router.patch("/{claim_id}", response_model=ClaimDetail)
-def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep):
+def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer: ReviewerDep):
+    # reviewer: tên người đang gọi. FastAPI chỉ chạy require_reviewer một lần cho mỗi request.
     # Khóa dòng để không sửa được hồ sơ đang được duyệt ở request khác.
     claim = session.get(Claim, claim_id, with_for_update=True)
     if claim is None:
@@ -165,7 +169,7 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep):
     log = AuditLog(
         claim_id=claim_id,
         action="edit",
-        actor="reviewer",  # tạm thời; bài 09 thay bằng người đăng nhập thật
+        actor=reviewer,
         changes={
             name: describe_change(name, getattr(claim, name), updates[name]) for name in updates
         },
@@ -192,7 +196,7 @@ def as_text(value: object) -> str | None:
 
 
 @router.post("/{claim_id}/decision", response_model=ClaimDetail)
-def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep):
+def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer: ReviewerDep):
     # Đây là đường DUY NHẤT đổi quyết định của hồ sơ. Không tool nào của AI được gọi.
     claim = session.get(Claim, claim_id, with_for_update=True)
     if claim is None:
@@ -211,7 +215,7 @@ def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep):
         changes["note"] = [None, mask_name_in_text(body.note, claim.patient_name)]
 
     session.add(claim)
-    session.add(AuditLog(claim_id=claim_id, action="decision", actor="reviewer", changes=changes))
+    session.add(AuditLog(claim_id=claim_id, action="decision", actor=reviewer, changes=changes))
     session.commit()  # một transaction: đổi trạng thái và ghi log cùng được hoặc cùng không
     session.refresh(claim)
     return claim

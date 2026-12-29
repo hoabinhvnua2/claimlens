@@ -22,6 +22,7 @@ services:
       # Để trống nếu .env không có; khi đó trích xuất sẽ ra trạng thái failed.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-haiku-5-5}
+      REVIEWER_KEYS: ${REVIEWER_KEYS:-}
       # File change events from a Windows folder do not reach the container.
       WATCHFILES_FORCE_POLLING: "true"
     ports:

@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # File này nằm ở api/src/claimlens/, đi lên 3 cấp là thư mục gốc của repo.
@@ -24,10 +24,17 @@ ENV_FILE = Path(__file__).parents[3] / ".env"
 
 class Settings(BaseSettings):
     # extra="ignore": .env có biến khác (ví dụ POSTGRES_PASSWORD) thì bỏ qua, không báo lỗi.
-    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
+    # env_ignore_empty: biến để trống (Docker truyền "" khi .env không có) coi như không khai.
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore", env_ignore_empty=True)
 
     database_url: str = "postgresql+psycopg://postgres:dev@127.0.0.1:5432/claimlens"
     upload_dir: str = "data/uploads"
+
+    # API key của người duyệt -> tên người đó. Trong .env viết dạng JSON:
+    #   REVIEWER_KEYS='{"mot-chuoi-ngau-nhien-dai":"an"}'
+    # Để trống thì KHÔNG AI vào được (đóng cửa khi quên cấu hình, an toàn hơn mở cửa).
+    # repr=False: in object Settings ra thì không lộ key.
+    reviewer_keys: dict[str, str] = Field(default_factory=dict, repr=False)
 
     # SecretStr: in ra hay ghi log chỉ thấy "**********", muốn lấy giá trị phải gọi
     # get_secret_value(). Để trống thì SDK tự tìm cách đăng nhập khác trên máy.

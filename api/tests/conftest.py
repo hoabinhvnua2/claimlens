@@ -100,6 +100,10 @@ def session(engine: Engine) -> Iterator[Session]:
         transaction.rollback()
 
 
+# Key giả chỉ dùng trong test. Hai người để kiểm tra audit log ghi đúng tên.
+TEST_KEYS = {"key-an": "an", "key-binh": "binh"}
+
+
 class FakeAI:
     """Giả client.beta.messages.parse(). Test đổi câu trả lời bằng cách gán thuộc tính."""
 
@@ -139,7 +143,9 @@ def fake_ai() -> FakeAI:
 def client(session: Session, fake_ai: FakeAI) -> Iterator[TestClient]:
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[get_ai] = lambda: fake_ai
-    yield TestClient(app)
+    app.dependency_overrides[get_settings] = lambda: Settings(reviewer_keys=TEST_KEYS)
+    # Mặc định mọi request trong test là của "an". Test bảo mật tự đổi header.
+    yield TestClient(app, headers={"x-api-key": "key-an"})
     app.dependency_overrides.clear()
 
 
@@ -147,5 +153,7 @@ def client(session: Session, fake_ai: FakeAI) -> Iterator[TestClient]:
 def upload_dir(client: TestClient, tmp_path: Path) -> Path:
     # File upload vào thư mục tạm (tmp_path là fixture có sẵn của pytest).
     # Fixture `client` sẽ gỡ override sau khi test xong.
-    app.dependency_overrides[get_settings] = lambda: Settings(upload_dir=str(tmp_path))
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        upload_dir=str(tmp_path), reviewer_keys=TEST_KEYS
+    )
     return tmp_path
