@@ -6,7 +6,7 @@ ClaimLens: AI-assisted review of hospital insurance claims. Personal project on 
 
 ## Current state (2026-12-23)
 
-Only the `uv init` skeleton exists in `api/`. `web/` and `samples/` are empty, there is no git repository, and `pyproject.toml` has no dependencies yet. The commands and architecture below describe the target; check that a file or tool exists before relying on it.
+Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. Claim routes, extraction, rules, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
 
 The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`). The older private notes in `claimlens-claude-kit/notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `claimlens-claude-kit/CLAUDE.local.md` says how to work with the owner.
 
@@ -16,23 +16,23 @@ This is a learning project: the owner is new to Python and writes the code thems
 
 ## Commands
 
-From `api/`:
+The API and PostgreSQL run in Docker. From the repository root (copy `.env.example` to `.env` first):
+
+- Start: `docker compose up -d --build` (rebuild after dependency changes)
+- Logs: `docker compose logs -f api`
+- Migrate: `docker compose exec api alembic upgrade head`
+- New migration: `docker compose exec api alembic revision --autogenerate -m "..."`
+- Seed: `docker compose exec api python scripts/seed_policies.py`
+- SQL shell: `docker compose exec db psql -U postgres -d claimlens`
+
+From `api/` on the host:
 
 - Install: `uv sync`
-- Database: `uv run alembic upgrade head`, then `uv run python scripts/seed_policies.py`
-- Server: `uv run fastapi dev src/claimlens/main.py`
 - All tests: `uv run pytest`
-- One test file: `uv run pytest tests/test_agent.py -v`
-- One test: `uv run pytest tests/test_agent.py::<test_name> -v`
+- One test: `uv run pytest tests/test_health.py::test_health -v`
 - Checks before every commit: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run pytest`
 
-From `web/`: `npm run dev`, `npm run build`
-
-PostgreSQL runs in Docker:
-
-```bash
-docker run -d --name claimlens-db -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=claimlens -p 5432:5432 pgvector/pgvector:0.8.7-pg18
-```
+From `web/` (not created yet): `npm run dev`, `npm run build`
 
 ## Architecture (target)
 
@@ -63,7 +63,7 @@ The browser cannot send `x-api-key` from `<iframe>` or `<img>`, so the web app f
 
 ## Conventions
 
-- Code, comments, commits and docs in English, except the lessons in `docs/plan/`. Text shown to reviewers in Vietnamese.
+- Code, comments, commits and docs in English, except the lessons in `docs/plan/` and `api/README.md`. Text shown to reviewers in Vietnamese.
 - One commit per finished step, together with its tests.
 - Never commit `.env`, `data/`, `notes/` or `CLAUDE.local.md`.
 
@@ -71,5 +71,7 @@ The browser cannot send `x-api-key` from `<iframe>` or `<img>`, so the web app f
 
 - MCP Python SDK 2.x: the server class is `MCPServer`, not `FastMCP`. Never `print()` in `mcp_server.py`, because stdout carries the protocol.
 - `Anthropic()` does not read `.env`. The key comes from `Settings` through `get_ai()`.
+- A downgrade must drop PostgreSQL enum types itself; autogenerate does not.
+- Keep `alembic.ini` ASCII only: on Windows it is read with the system code page and accented text breaks every Alembic command.
 - Read every generated Alembic migration before running it. It may miss imports, and it turns a renamed column into a drop and an add.
 - SQLModel classes with `table=True` do not validate on creation. Take input through a schema first.
