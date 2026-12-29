@@ -49,6 +49,8 @@ Thư mục `src/` giúp test import đúng package đã cài, giống cách code
 
 `test_health.py` gọi `/health` bằng `TestClient`, không cần bật server.
 
+Test nào đụng database thì chạy trên PostgreSQL thật, trong database riêng `claimlens_test` (xóa và tạo lại mỗi lần chạy bằng migration). Mỗi test được rollback. Cần bật database trước: `docker compose up -d db`.
+
 ## Một request đi qua đâu
 
 `main.py` (route) → `deps.py` (mở session) → `db.py` (engine) → PostgreSQL.

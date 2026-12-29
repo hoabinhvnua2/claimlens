@@ -25,7 +25,9 @@ target_metadata = SQLModel.metadata
 
 # Lấy địa chỉ database từ Settings (biến môi trường hoặc .env), không ghi cứng trong
 # alembic.ini. Dấu % phải nhân đôi vì trình đọc file .ini coi nó là ký tự đặc biệt.
-config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
+# Test đưa địa chỉ database riêng vào qua config.attributes.
+database_url = config.attributes.get("database_url") or get_settings().database_url
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

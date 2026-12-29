@@ -11,7 +11,7 @@ ENV_FILE = Path(__file__).parents[3] / ".env"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    database_url: str = "postgresql+psycopg://postgres:dev@localhost:5432/claimlens"
+    database_url: str = "postgresql+psycopg://postgres:dev@127.0.0.1:5432/claimlens"
     upload_dir: str = "data/uploads"
 
 
