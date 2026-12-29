@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     # Mức "cố gắng" suy nghĩ của model: càng cao càng tốn token và chậm hơn.
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
+    # Voyage AI (embedding). Key tạo trong MongoDB Atlas; key cũ từ voyageai.com thì đổi
+    # VOYAGE_URL thành https://api.voyageai.com/v1/embeddings.
+    voyage_api_key: SecretStr | None = None
+    voyage_url: str = "https://ai.mongodb.com/v1/embeddings"
+    voyage_model: str = "voyage-4-lite"  # rẻ nhất trong dòng voyage-4
+
 
 @lru_cache
 def get_settings() -> Settings:

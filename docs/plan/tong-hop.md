@@ -62,7 +62,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 ### Chặng 3. RAG
 
-- ⬜ 16. Embedding và pgvector
+- 🟡 16. Embedding và pgvector: code và test với bản giả đã xong, **chưa gọi Voyage thật**
 - ⬜ 17. Đo retrieval
 - ⬜ 18. Hybrid search và rerank
 

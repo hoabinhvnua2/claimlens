@@ -15,10 +15,12 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
+from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel, ConfigDict, field_serializer
-from sqlalchemy import JSON, BigInteger, Column, DateTime
+from sqlalchemy import JSON, BigInteger, Column, DateTime, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
+from claimlens.embeddings import DIMENSIONS
 from claimlens.masking import mask_name
 
 # Tiền là số nguyên VND. Dùng BigInteger vì cột integer thường chỉ chứa tới khoảng 2,1 tỷ.
@@ -92,6 +94,29 @@ class AuditLog(SQLModel, table=True):
     at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )
+
+
+# KHÁI NIỆM: pgvector
+# - Là gì: extension thêm kiểu cột "vector" và phép đo khoảng cách cho PostgreSQL.
+# - Mạnh: vector nằm chung database với dữ liệu khác: lọc theo hợp đồng và xếp theo độ gần trong
+#   MỘT câu SQL, có transaction. Yếu: hàng triệu vector thì cần chỉnh index; database chuyên dụng
+#   (Qdrant, Pinecone) làm tốt hơn.
+# - Khi nào dùng: đã có PostgreSQL và số vector vừa phải. Đúng trường hợp này.
+class PolicyChunk(SQLModel, table=True):
+    """Một đoạn điều khoản (ở đây mỗi Điều là một đoạn) và vector của nó."""
+
+    __tablename__ = "policy_chunk"
+    # Mỗi hợp đồng không thể có hai đoạn cùng số điều.
+    __table_args__ = (UniqueConstraint("policy_id", "article"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    policy_id: str = Field(foreign_key="policy.id", index=True)
+    article: int  # số Điều, để agent trích dẫn
+    title: str
+    content: str
+    # Vector của hai model khác nhau KHÔNG so được với nhau, nên phải nhớ model nào tạo ra.
+    embedding_model: str
+    embedding: list[float] = Field(sa_column=Column(Vector(DIMENSIONS), nullable=False))
 
 
 # ---------- Dữ liệu API nhận vào ----------
