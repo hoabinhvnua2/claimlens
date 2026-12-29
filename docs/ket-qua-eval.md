@@ -7,6 +7,8 @@ Mỗi dòng là một lượt đo thật bằng `api/scripts/evaluate.py`, trên
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 29/12/2026 | basic (8) | claude-opus-5-6 | medium | 7a708dfc | 8/8 ở cả 7 trường | 71/71, thừa 0 | 8/8 | 0,0227 | 4,2 |
 | 29/12/2026 | hard (10) | claude-opus-5-6 | medium | 7a708dfc | 10/10 ở cả 7 trường | 42/42, thừa 0 | 10/10 | 0,0179 | 3,2 |
+| 29/12/2026 | tất cả (18) | claude-haiku-5-5 | medium | 7a708dfc | 18/18 ở cả 7 trường | 113/113, thừa 0 | 18/18 | 0,0006 | 2,3 |
+| 29/12/2026 | tất cả (18) | claude-sonnet-5-6 | medium | 7a708dfc | 18/18 ở cả 7 trường | 113/113, thừa 0 | 18/18 | 0,0099 | 2,5 |
 
 ## Đọc kết quả này thế nào
 
@@ -14,5 +16,6 @@ Mỗi dòng là một lượt đo thật bằng `api/scripts/evaluate.py`, trên
 - Cả 10 bẫy không làm model sai, kể cả câu cài lệnh. Một lần đúng **chưa chứng minh** là an toàn
   trước prompt injection.
 - Hồ sơ đều do dự án tự sinh: chữ in máy, không có chữ viết tay, không có giấy nhàu hay gập.
-- Với model này, hai bộ đều đạt điểm tối đa nên chưa có lý do để sửa prompt. Phép so còn ý nghĩa là
-  model rẻ hơn có giữ được điểm không.
+- Cả ba model đều đạt điểm tối đa, nên bộ mẫu này **không phân biệt được chất lượng** giữa chúng.
+  Nó chỉ cho thấy khác nhau về giá: 18 hồ sơ tốn khoảng 0,36 USD (Opus), 0,18 USD (Sonnet) và
+  0,01 USD (Haiku).
