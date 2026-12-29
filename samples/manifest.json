@@ -1,0 +1,140 @@
+[
+  {
+    "file": "hoso_01.pdf",
+    "expected": "expected/hoso_01.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_02.pdf",
+    "expected": "expected/hoso_02.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "total_mismatch"
+    ],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_03.pdf",
+    "expected": "expected/hoso_03.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "missing_discharge_date"
+    ],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_04.pdf",
+    "expected": "expected/hoso_04.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "discharge_before_admission"
+    ],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_05.pdf",
+    "expected": "expected/hoso_05.json",
+    "policy_id": "P-002",
+    "expected_warnings": [],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_06.pdf",
+    "expected": "expected/hoso_06.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "missing_patient_name"
+    ],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_07.jpg",
+    "expected": "expected/hoso_07.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_08.pdf",
+    "expected": "expected/hoso_08.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "basic"
+  },
+  {
+    "file": "hoso_09.pdf",
+    "expected": "expected/hoso_09.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_10.pdf",
+    "expected": "expected/hoso_10.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_11.pdf",
+    "expected": "expected/hoso_11.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_12.pdf",
+    "expected": "expected/hoso_12.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_13.pdf",
+    "expected": "expected/hoso_13.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_14.jpg",
+    "expected": "expected/hoso_14.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_15.jpg",
+    "expected": "expected/hoso_15.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_16.pdf",
+    "expected": "expected/hoso_16.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_17.pdf",
+    "expected": "expected/hoso_17.json",
+    "policy_id": "P-001",
+    "expected_warnings": [],
+    "group": "hard"
+  },
+  {
+    "file": "hoso_18.pdf",
+    "expected": "expected/hoso_18.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "missing_admission_date",
+      "missing_diagnosis",
+      "missing_total_vnd"
+    ],
+    "group": "hard"
+  }
+]

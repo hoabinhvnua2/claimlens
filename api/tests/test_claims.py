@@ -1,0 +1,231 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem, Policy
+from claimlens.routers.claims import MAX_BYTES
+
+PDF = b"%PDF-1.4 test"
+
+
+def test_list_is_empty(client: TestClient) -> None:
+    response = client.get("/claims")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_detail_hides_private_fields(client: TestClient, session: Session) -> None:
+    claim = Claim(
+        file_path="data/uploads/a.pdf",
+        media_type="application/pdf",
+        patient_name="Nguyen Van An",
+        line_items=[LineItem(description="Room", amount_vnd=500_000)],
+    )
+    session.add(claim)
+    session.commit()
+
+    body = client.get(f"/claims/{claim.id}").json()
+
+    assert body["line_items"] == [{"description": "Room", "amount_vnd": 500_000}]
+    assert "file_path" not in body
+    assert body["patient_name"] == "N*** V*** A***"
+
+
+def test_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.get("/claims/999").status_code == 404
+
+
+def test_upload_stores_file(client: TestClient, session: Session, upload_dir: Path) -> None:
+    session.add(
+        Policy(id="P-001", deductible_vnd=0, coverage_percent=100, annual_limit_vnd=1_000_000)
+    )
+    session.commit()
+
+    response = client.post(
+        "/claims",
+        files={"file": ("../../evil.pdf", PDF, "application/pdf")},
+        data={"policy_id": "P-001"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "uploaded"
+    assert response.json()["policy_id"] == "P-001"
+    assert "file_path" not in response.json()
+    [stored] = upload_dir.iterdir()
+    assert stored.read_bytes() == PDF
+    assert stored.name != "evil.pdf"
+
+
+# parametrize: chạy một test nhiều lần với dữ liệu khác nhau, giống test.each của Jest.
+@pytest.mark.parametrize(
+    ("content", "media_type", "status"),
+    [
+        (b"hello", "text/plain", 400),
+        (b"hello", "application/pdf", 400),
+        (b"%PDF" + b"0" * MAX_BYTES, "application/pdf", 413),
+    ],
+    ids=["wrong-type", "wrong-content", "too-large"],
+)
+def test_upload_rejects_bad_file(
+    client: TestClient, upload_dir: Path, content: bytes, media_type: str, status: int
+) -> None:
+    response = client.post("/claims", files={"file": ("a.pdf", content, media_type)})
+
+    assert response.status_code == status
+    assert list(upload_dir.iterdir()) == []
+
+
+def test_upload_rejects_unknown_policy(client: TestClient, upload_dir: Path) -> None:
+    response = client.post(
+        "/claims",
+        files={"file": ("a.pdf", PDF, "application/pdf")},
+        data={"policy_id": "P-999"},
+    )
+
+    assert response.status_code == 400
+    assert list(upload_dir.iterdir()) == []
+
+
+def upload_pdf(client: TestClient) -> int:
+    response = client.post("/claims", files={"file": ("a.pdf", PDF, "application/pdf")})
+    return response.json()["id"]
+
+
+def test_file_returns_uploaded_bytes(client: TestClient, upload_dir: Path) -> None:
+    claim_id = upload_pdf(client)
+
+    response = client.get(f"/claims/{claim_id}/file")
+
+    assert response.status_code == 200
+    assert response.content == PDF
+    assert response.headers["content-type"] == "application/pdf"
+
+
+def test_file_of_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.get("/claims/999/file").status_code == 404
+
+
+def test_file_removed_from_disk_returns_404(client: TestClient, upload_dir: Path) -> None:
+    claim_id = upload_pdf(client)
+    [stored] = upload_dir.iterdir()
+    stored.unlink()
+
+    assert client.get(f"/claims/{claim_id}/file").status_code == 404
+
+
+def add_claim(session: Session, **fields: object) -> Claim:
+    # **fields: nhận mọi tham số đặt tên thành một dict, giống ...rest của TypeScript.
+    claim = Claim(file_path="a.pdf", media_type="application/pdf", **fields)
+    session.add(claim)
+    session.commit()
+    return claim
+
+
+def audit_logs(session: Session) -> list[AuditLog]:
+    return list(session.exec(select(AuditLog)).all())
+
+
+def test_patch_changes_sent_fields_and_logs_them(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, hospital="A", diagnosis="Flu", total_vnd=100)
+
+    response = client.patch(
+        f"/claims/{claim.id}", json={"total_vnd": 200, "admission_date": "2026-12-01"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total_vnd"] == 200
+    assert response.json()["hospital"] == "A"  # không gửi thì giữ nguyên
+    [log] = audit_logs(session)
+    assert log.changes == {"total_vnd": ["100", "200"], "admission_date": [None, "2026-12-01"]}
+
+
+def test_patch_null_clears_a_field(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, diagnosis="Flu")
+
+    response = client.patch(f"/claims/{claim.id}", json={"diagnosis": None})
+
+    assert response.json()["diagnosis"] is None
+
+
+def test_patch_without_changes_writes_no_log(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, hospital="A")
+
+    assert client.patch(f"/claims/{claim.id}", json={"hospital": "A"}).status_code == 200
+    assert audit_logs(session) == []
+
+
+def test_patch_masks_patient_name(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, patient_name="Nguyen Van An")
+
+    response = client.patch(f"/claims/{claim.id}", json={"patient_name": "Tran Thi Binh"})
+
+    assert response.json()["patient_name"] == "T*** T*** B***"
+    [log] = audit_logs(session)
+    assert log.changes == {"patient_name": ["N*** V*** A***", "T*** T*** B***"]}
+
+
+@pytest.mark.parametrize(
+    "body", [{"status": "approved"}, {"total_vnd": -1}, {"patient_name": "N*** V*** A***"}]
+)
+def test_patch_rejects_bad_body(client: TestClient, session: Session, body: dict) -> None:
+    claim = add_claim(session)
+
+    assert client.patch(f"/claims/{claim.id}", json=body).status_code == 422
+    assert audit_logs(session) == []
+
+
+@pytest.mark.parametrize("status", [ClaimStatus.APPROVED, ClaimStatus.REJECTED])
+def test_patch_decided_claim_returns_409(
+    client: TestClient, session: Session, status: ClaimStatus
+) -> None:
+    claim = add_claim(session, status=status)
+
+    assert client.patch(f"/claims/{claim.id}", json={"hospital": "B"}).status_code == 409
+
+
+def test_patch_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.patch("/claims/999", json={}).status_code == 404
+
+
+def test_decision_changes_status_once(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW)
+    url = f"/claims/{claim.id}/decision"
+
+    first = client.post(url, json={"decision": "approved"})
+    second = client.post(url, json={"decision": "rejected"})
+
+    assert first.status_code == 200
+    assert first.json()["status"] == "approved"
+    assert second.status_code == 409
+    [log] = audit_logs(session)  # lần bị từ chối không ghi log
+    assert log.action == "decision"
+    assert log.changes == {"status": ["needs_review", "approved"]}
+
+
+def test_decision_masks_patient_name_in_note(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW, patient_name="Nguyen Van An")
+
+    response = client.post(
+        f"/claims/{claim.id}/decision",
+        json={"decision": "rejected", "note": "NGUYEN VAN AN thiếu giấy ra viện"},
+    )
+
+    assert response.status_code == 200
+    [log] = audit_logs(session)
+    assert log.changes["note"] == [None, "N*** V*** A*** thiếu giấy ra viện"]
+
+
+def test_decision_requires_needs_review(client: TestClient, session: Session) -> None:
+    claim = add_claim(session)  # trạng thái mặc định là uploaded
+
+    response = client.post(f"/claims/{claim.id}/decision", json={"decision": "approved"})
+
+    assert response.status_code == 409
+    assert audit_logs(session) == []
+
+
+def test_decision_on_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.post("/claims/999/decision", json={"decision": "approved"}).status_code == 404

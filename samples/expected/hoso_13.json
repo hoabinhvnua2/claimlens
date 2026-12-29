@@ -1,0 +1,22 @@
+{
+  "patient_name": "Tạ Minh Đức",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-09-02",
+  "discharge_date": "2026-09-04",
+  "diagnosis": "Rối loạn tiêu hóa",
+  "total_vnd": 1650000,
+  "line_items": [
+    {
+      "description": "Tiền giường 2 ngày",
+      "amount_vnd": 800000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 540000
+    },
+    {
+      "description": "Xét nghiệm",
+      "amount_vnd": 310000
+    }
+  ]
+}

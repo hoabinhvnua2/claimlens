@@ -1,0 +1,26 @@
+{
+  "patient_name": "Phan Ngọc Ánh",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-08-21",
+  "discharge_date": "2026-08-27",
+  "diagnosis": "Viêm túi mật do sỏi",
+  "total_vnd": 12315000,
+  "line_items": [
+    {
+      "description": "Phẫu thuật nội soi cắt túi mật",
+      "amount_vnd": 7150000
+    },
+    {
+      "description": "Gây mê",
+      "amount_vnd": 1380000
+    },
+    {
+      "description": "Tiền giường 6 ngày",
+      "amount_vnd": 2100000
+    },
+    {
+      "description": "Thuốc và vật tư",
+      "amount_vnd": 1685000
+    }
+  ]
+}

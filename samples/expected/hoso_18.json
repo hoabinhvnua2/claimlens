@@ -1,0 +1,22 @@
+{
+  "patient_name": "Huỳnh Nhật Nam",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": null,
+  "discharge_date": "2026-10-30",
+  "diagnosis": null,
+  "total_vnd": null,
+  "line_items": [
+    {
+      "description": "Phí khám",
+      "amount_vnd": 300000
+    },
+    {
+      "description": "Nội soi tai mũi họng",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 275000
+    }
+  ]
+}

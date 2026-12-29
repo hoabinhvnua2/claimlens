@@ -7,11 +7,34 @@ authors = [
     { name = "hoabinh", email = "tranhoabinh.tha.hua@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
-
-[project.scripts]
-claimlens = "claimlens:main"
+dependencies = [
+    "alembic>=1.20.1",
+    "anthropic>=2.25.0",
+    "fastapi[standard]>=0.168.4",
+    "httpx>=0.29.0",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "sqlmodel>=0.0.51",
+]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pillow>=13.0.0",
+    "pypdfium2>=5.16.1",
+    "pytest>=9.2.0",
+    "reportlab>=5.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP"]

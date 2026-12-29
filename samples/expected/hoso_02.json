@@ -1,0 +1,30 @@
+{
+  "patient_name": "Phạm Thu Hà",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-10-12",
+  "discharge_date": "2026-10-15",
+  "diagnosis": "Viêm phổi",
+  "total_vnd": 6800000,
+  "line_items": [
+    {
+      "description": "Tiền giường 3 ngày",
+      "amount_vnd": 1200000
+    },
+    {
+      "description": "Chụp X-quang phổi",
+      "amount_vnd": 280000
+    },
+    {
+      "description": "Xét nghiệm máu",
+      "amount_vnd": 650000
+    },
+    {
+      "description": "Thuốc kháng sinh",
+      "amount_vnd": 3500000
+    },
+    {
+      "description": "Suất ăn",
+      "amount_vnd": 450000
+    }
+  ]
+}

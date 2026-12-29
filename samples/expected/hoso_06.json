@@ -1,0 +1,22 @@
+{
+  "patient_name": null,
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-08-03",
+  "discharge_date": "2026-08-05",
+  "diagnosis": "Viêm dạ dày cấp",
+  "total_vnd": 2860000,
+  "line_items": [
+    {
+      "description": "Nội soi dạ dày",
+      "amount_vnd": 1100000
+    },
+    {
+      "description": "Tiền giường 2 ngày",
+      "amount_vnd": 800000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 960000
+    }
+  ]
+}

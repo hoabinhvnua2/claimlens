@@ -1,0 +1,26 @@
+{
+  "patient_name": "Đinh Thu Trang",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-01-12",
+  "discharge_date": "2026-01-15",
+  "diagnosis": "Viêm amidan mủ",
+  "total_vnd": 4780000,
+  "line_items": [
+    {
+      "description": "Cắt amidan",
+      "amount_vnd": 3600000
+    },
+    {
+      "description": "Tiền giường 3 ngày",
+      "amount_vnd": 1200000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 480000
+    },
+    {
+      "description": "Giảm trừ khách hàng thân thiết",
+      "amount_vnd": -500000
+    }
+  ]
+}

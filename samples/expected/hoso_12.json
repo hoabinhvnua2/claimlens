@@ -1,0 +1,26 @@
+{
+  "patient_name": "Lâm Tuấn Kiệt",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-02-16",
+  "discharge_date": "2026-02-24",
+  "diagnosis": "Gãy xương đùi",
+  "total_vnd": 18270000,
+  "line_items": [
+    {
+      "description": "Phẫu thuật kết hợp xương",
+      "amount_vnd": 8900000
+    },
+    {
+      "description": "Nẹp vít",
+      "amount_vnd": 4300000
+    },
+    {
+      "description": "Tiền giường 8 ngày",
+      "amount_vnd": 3200000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 1870000
+    }
+  ]
+}

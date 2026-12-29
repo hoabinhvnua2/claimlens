@@ -1,0 +1,18 @@
+{
+  "patient_name": "Cao Thị Mỹ Duyên",
+  "hospital": "Phòng khám Đa khoa Sao Mai",
+  "admission_date": "2026-03-05",
+  "discharge_date": "2026-04-02",
+  "diagnosis": "Suy nhược cơ thể",
+  "total_vnd": 5385000,
+  "line_items": [
+    {
+      "description": "Phí điều trị nội trú",
+      "amount_vnd": 4250000
+    },
+    {
+      "description": "Phí thuốc",
+      "amount_vnd": 1135000
+    }
+  ]
+}
