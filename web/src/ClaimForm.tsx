@@ -111,15 +111,25 @@ export function ClaimForm({ claim, onChange, onUnauthorized }: Props) {
         </tfoot>
       </table>
 
-      <label>
-        Ghi chú quyết định
-        <textarea
-          value={note}
-          maxLength={500}
-          disabled={claim.status !== "needs_review"}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </label>
+      {claim.decision ? (
+        <div className="decision">
+          <strong>
+            {claim.status === "approved" ? "Đã duyệt" : "Đã từ chối"} bởi {claim.decision.actor},{" "}
+            {new Date(claim.decision.at).toLocaleString("vi-VN")}
+          </strong>
+          <p>{claim.decision.note ?? "Không có ghi chú."}</p>
+        </div>
+      ) : (
+        <label>
+          Ghi chú quyết định
+          <textarea
+            value={note}
+            maxLength={500}
+            disabled={claim.status !== "needs_review"}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
+      )}
       {dirty && <p>Lưu thay đổi trước khi duyệt.</p>}
       {error && <p className="error">{error}</p>}
       <div className="toolbar">

@@ -16,6 +16,7 @@ const claim: Claim = {
   diagnosis: "Cúm",
   patient_name: "N*** V*** A***",
   line_items: [],
+  decision: null,
 };
 
 describe("changedFields", () => {

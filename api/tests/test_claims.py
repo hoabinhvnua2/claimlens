@@ -218,6 +218,20 @@ def test_decision_masks_patient_name_in_note(client: TestClient, session: Sessio
     assert log.changes["note"] == [None, "N*** V*** A*** thiếu giấy ra viện"]
 
 
+def test_detail_shows_the_decision_and_its_note(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW, patient_name="Nguyen Van An")
+    url = f"/claims/{claim.id}"
+    assert client.get(url).json()["decision"] is None
+
+    body = {"decision": "rejected", "note": "Nguyen Van An thiếu giấy ra viện"}
+    client.post(f"{url}/decision", json=body)
+    response = client.get(url).json()
+
+    assert response["decision"]["actor"] == "an"
+    assert response["decision"]["note"] == "N*** V*** A*** thiếu giấy ra viện"
+    assert response["patient_name"] == "N*** V*** A***"
+
+
 def test_decision_requires_needs_review(client: TestClient, session: Session) -> None:
     claim = add_claim(session)  # trạng thái mặc định là uploaded
 

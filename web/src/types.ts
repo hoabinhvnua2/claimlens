@@ -23,6 +23,7 @@ export interface Claim extends ClaimRow {
   discharge_date: string | null;
   diagnosis: string | null;
   patient_name: string | null; // đã che, ví dụ "N*** V*** A***"
+  decision: { actor: string; at: string; note: string | null } | null;
   line_items: { description: string; amount_vnd: number }[];
 }
 

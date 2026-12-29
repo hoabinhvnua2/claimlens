@@ -156,12 +156,21 @@ class ClaimRead(SQLModel):
     created_at: datetime
 
 
+class DecisionRead(BaseModel):
+    """Quyết định đã ghi của hồ sơ, lấy từ audit log."""
+
+    actor: str
+    at: datetime
+    note: str | None  # đã che tên người bệnh từ lúc ghi log
+
+
 class ClaimDetail(ClaimRead):
     admission_date: date | None
     discharge_date: date | None
     diagnosis: str | None
     line_items: list[LineItemRead]
     patient_name: str | None
+    decision: DecisionRead | None = None  # None khi chưa ai duyệt
 
     # KHÁI NIỆM: field_serializer
     # - Là gì: hàm đổi giá trị một trường ngay lúc xuất ra JSON, giống @Transform() của

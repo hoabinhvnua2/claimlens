@@ -54,6 +54,7 @@ from claimlens.models import (
     ClaimStatus,
     ClaimUpdate,
     DecisionIn,
+    DecisionRead,
     Policy,
 )
 from claimlens.rules import check_claim
@@ -134,7 +135,19 @@ def get_claim(claim_id: int, session: SessionDep):
     claim = session.get(Claim, claim_id)
     if claim is None:
         raise HTTPException(404, "Không tìm thấy hồ sơ")
-    return claim
+    return with_decision(claim, session)
+
+
+def with_decision(claim: Claim, session: SessionDep) -> ClaimDetail:
+    """Gắn thêm người duyệt, thời điểm và ghi chú (nằm ở audit log, không nằm ở bảng claim)."""
+    detail = ClaimDetail.model_validate(claim)
+    log = session.exec(
+        select(AuditLog).where(AuditLog.claim_id == claim.id, AuditLog.action == "decision")
+    ).first()  # mỗi hồ sơ chỉ được quyết định một lần
+    if log:
+        note = log.changes.get("note", [None, None])[1]  # [giá trị cũ, giá trị mới]
+        detail.decision = DecisionRead(actor=log.actor, at=log.at, note=note)
+    return detail
 
 
 @router.get("/{claim_id}/file", response_class=FileResponse)
@@ -218,4 +231,4 @@ def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer:
     session.add(AuditLog(claim_id=claim_id, action="decision", actor=reviewer, changes=changes))
     session.commit()  # một transaction: đổi trạng thái và ghi log cùng được hoặc cùng không
     session.refresh(claim)
-    return claim
+    return with_decision(claim, session)
