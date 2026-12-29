@@ -1,0 +1,37 @@
+// Phải khớp với các schema trả ra trong api/src/claimlens/models.py. Sửa bên đó thì sửa ở đây.
+// (Dự án lớn hơn thì sinh kiểu tự động từ /openapi.json.)
+export type Status =
+  | "uploaded"
+  | "extracting"
+  | "needs_review"
+  | "approved"
+  | "rejected"
+  | "failed";
+
+export interface ClaimRow {
+  id: number;
+  policy_id: string | null;
+  status: Status;
+  hospital: string | null;
+  total_vnd: number | null;
+  warnings: string[];
+  created_at: string;
+}
+
+export interface Claim extends ClaimRow {
+  admission_date: string | null;
+  discharge_date: string | null;
+  diagnosis: string | null;
+  patient_name: string | null; // đã che, ví dụ "N*** V*** A***"
+  line_items: { description: string; amount_vnd: number }[];
+}
+
+// Đúng các trường PATCH /claims/{id} chấp nhận.
+export interface ClaimPatch {
+  patient_name?: string;
+  hospital?: string | null;
+  admission_date?: string | null;
+  discharge_date?: string | null;
+  diagnosis?: string | null;
+  total_vnd?: number | null;
+}

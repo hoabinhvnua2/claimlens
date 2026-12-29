@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { errorMessage } from "./api";
+import { changedFields, parseMoney, toDraft } from "./draft";
+import type { Claim } from "./types";
+
+const claim: Claim = {
+  id: 1,
+  policy_id: "P-001",
+  status: "needs_review",
+  hospital: "Bệnh viện A",
+  total_vnd: 6_800_000,
+  warnings: [],
+  created_at: "2026-12-29T00:00:00Z",
+  admission_date: "2026-03-01",
+  discharge_date: null,
+  diagnosis: "Cúm",
+  patient_name: "N*** V*** A***",
+  line_items: [],
+};
+
+describe("changedFields", () => {
+  it("sends nothing when nothing changed, not even the masked name", () => {
+    expect(changedFields(claim, toDraft(claim))).toEqual({});
+  });
+
+  it("sends only the edited fields, and null for a cleared one", () => {
+    const draft = { ...toDraft(claim), total_vnd: "6.080.000", diagnosis: " " };
+
+    expect(changedFields(claim, draft)).toEqual({ total_vnd: 6_080_000, diagnosis: null });
+  });
+});
+
+it("reads money written with separators", () => {
+  expect(parseMoney("6,080,000 đ")).toBe(6_080_000);
+  expect(parseMoney("")).toBeNull();
+});
+
+it("turns FastAPI errors into one line", () => {
+  const body = { detail: [{ loc: ["body", "total_vnd"], msg: "must be >= 0" }] };
+
+  expect(errorMessage(body, 422)).toBe("total_vnd: must be >= 0");
+  expect(errorMessage(null, 500)).toBe("Lỗi 500");
+});

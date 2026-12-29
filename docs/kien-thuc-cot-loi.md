@@ -122,7 +122,17 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 - File: `hybrid.py`, `rerank.py`, `scripts/evaluate_hybrid.py`.
 - Tự hỏi: vì sao không rerank luôn cả bộ điều khoản của mọi hợp đồng?
 
+## 9. Màn hình duyệt
+
+- Người duyệt xem giấy **cạnh** dữ liệu AI đọc được, vì AI có thể đọc sai.
+- Giao diện khóa nút chỉ để đỡ bấm nhầm; server mới là nơi chặn thật.
+- Đang sửa dở thì không cho duyệt, để không duyệt trên số liệu cũ.
+- `PATCH` chỉ gửi trường đã sửa. Tên người bệnh đã che không bao giờ được gửi ngược lại.
+- Khóa nút tải lên khi đang gửi: mỗi lần tải là một lần gọi model, tốn tiền.
+- File: `web/src/` (bắt đầu từ `ReviewPage.tsx`, `ClaimForm.tsx`, `draft.ts`).
+- Tự hỏi: vì sao biến `VITE_` không giữ được bí mật?
+
 ## Chưa làm
 
-Giao diện (10), agent (11), RAG trong agent (19), eval agent (20),
+Agent (11), RAG trong agent (19), eval agent (20),
 MCP (12), CI (13), memory (14), vận hành (21).
