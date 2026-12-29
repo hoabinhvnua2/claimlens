@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     # SecretStr: in ra hay ghi log chỉ thấy "**********", muốn lấy giá trị phải gọi
     # get_secret_value(). Để trống thì SDK tự tìm cách đăng nhập khác trên máy.
     anthropic_api_key: SecretStr | None = None
-    claude_model: str = "claude-opus-5-6"
+    # Haiku rẻ nhất và đúng 18/18 trên samples/ (docs/ket-qua-eval.md). Đổi model thì đo lại.
+    claude_model: str = "claude-haiku-5-5"
     # Mức "cố gắng" suy nghĩ của model: càng cao càng tốn token và chậm hơn.
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
