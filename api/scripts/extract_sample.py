@@ -10,14 +10,11 @@ from pathlib import Path
 
 from claimlens.ai import get_ai
 from claimlens.config import get_settings
+from claimlens.evaluation import MEDIA_TYPES, PRICES
 from claimlens.extraction import extract
 from claimlens.masking import mask_name
 
 SAMPLES = Path(__file__).parents[2] / "samples"
-MEDIA_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png"}
-
-# USD cho 1 triệu token (vào, ra) của claude-opus-5-6, tra tháng 12/2026. Giá có thể đổi.
-PRICES = {"claude-opus-5-6": (4.0, 20.0)}
 
 
 def main() -> None:

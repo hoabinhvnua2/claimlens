@@ -136,15 +136,15 @@ Cả ba ô đầu đều là **prompt**: sửa ô nào cũng có thể đổi k�
 Hiện mới có **một phiên bản, chưa đo lần nào**. Bài 15 sẽ tách prompt ra `prompts/` và đánh số
 phiên bản.
 
-## 7. Eval: đo rồi mới sửa (chưa làm)
+## 7. Eval: đo rồi mới sửa (code đã có, chưa đo lần nào)
 
 ```mermaid
 flowchart TD
     s[samples: 8 file] -.-> x[extract với Claude thật]
     p[prompt và model] -.-> x
-    x -.-> cmp[scripts/evaluate.py<br/>so từng trường]
-    e[samples/expected: đáp án] -.-> cmp
-    cmp -.-> rep[bảng đúng trên 8, token, chi phí]
+    x --> cmp[evaluation.py<br/>so từng trường]
+    e[samples/expected: đáp án] --> cmp
+    cmp --> rep[bảng đúng trên 8, token, chi phí]
     rep -.-> look[mở file sai, tìm nguyên nhân]
     look -.->|đổi MỘT thứ| p
 ```
@@ -153,7 +153,7 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 
 | Eval | Đo cái gì | Bài | Đã có |
 | --- | --- | --- | --- |
-| Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | đáp án trong `samples/expected/` |
+| Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | `scripts/evaluate.py` và đáp án, chưa chạy thật |
 | Phiên bản prompt | bản mới hơn hay kém bản cũ | 15 | chưa |
 | Retrieval | recall@k, MRR | 17 | chưa |
 | Agent | kết luận, số tiền, trích dẫn | 20 | chưa |

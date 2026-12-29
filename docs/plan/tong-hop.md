@@ -56,7 +56,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 ### Chặng 2. Đo và chỉnh
 
-- ⬜ 08. Đánh giá độ chính xác
+- 🟡 08. Đánh giá độ chính xác: script chấm điểm và test đã xong, **chưa đo lần nào**
 - ⬜ 15. Prompt engineering
 - ⬜ 09. Bảo mật
 
