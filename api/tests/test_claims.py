@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from claimlens.config import Settings, get_settings
 from claimlens.main import app
-from claimlens.models import Claim, LineItem, Policy
+from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem, Policy
 from claimlens.routers.claims import MAX_BYTES
 
 PDF = b"%PDF-1.4 test"
@@ -15,7 +15,8 @@ PDF = b"%PDF-1.4 test"
 
 @pytest.fixture
 def upload_dir(client: TestClient, tmp_path: Path) -> Iterator[Path]:
-    # Uploaded files go to a temporary folder. `client` clears the override afterwards.
+    # File upload vào thư mục tạm (tmp_path là fixture có sẵn của pytest).
+    # Fixture `client` sẽ gỡ override sau khi test xong.
     app.dependency_overrides[get_settings] = lambda: Settings(upload_dir=str(tmp_path))
     yield tmp_path
 
@@ -69,6 +70,7 @@ def test_upload_stores_file(client: TestClient, session: Session, upload_dir: Pa
     assert stored.name != "evil.pdf"
 
 
+# parametrize: chạy một test nhiều lần với dữ liệu khác nhau, giống test.each của Jest.
 @pytest.mark.parametrize(
     ("content", "media_type", "status"),
     [
@@ -123,3 +125,75 @@ def test_file_removed_from_disk_returns_404(client: TestClient, upload_dir: Path
     stored.unlink()
 
     assert client.get(f"/claims/{claim_id}/file").status_code == 404
+
+
+def add_claim(session: Session, **fields: object) -> Claim:
+    # **fields: nhận mọi tham số đặt tên thành một dict, giống ...rest của TypeScript.
+    claim = Claim(file_path="a.pdf", media_type="application/pdf", **fields)
+    session.add(claim)
+    session.commit()
+    return claim
+
+
+def audit_logs(session: Session) -> list[AuditLog]:
+    return list(session.exec(select(AuditLog)).all())
+
+
+def test_patch_changes_sent_fields_and_logs_them(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, hospital="A", diagnosis="Flu", total_vnd=100)
+
+    response = client.patch(
+        f"/claims/{claim.id}", json={"total_vnd": 200, "admission_date": "2026-12-01"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total_vnd"] == 200
+    assert response.json()["hospital"] == "A"  # không gửi thì giữ nguyên
+    [log] = audit_logs(session)
+    assert log.changes == {"total_vnd": ["100", "200"], "admission_date": [None, "2026-12-01"]}
+
+
+def test_patch_null_clears_a_field(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, diagnosis="Flu")
+
+    response = client.patch(f"/claims/{claim.id}", json={"diagnosis": None})
+
+    assert response.json()["diagnosis"] is None
+
+
+def test_patch_without_changes_writes_no_log(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, hospital="A")
+
+    assert client.patch(f"/claims/{claim.id}", json={"hospital": "A"}).status_code == 200
+    assert audit_logs(session) == []
+
+
+def test_patch_masks_patient_name(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, patient_name="Nguyen Van An")
+
+    response = client.patch(f"/claims/{claim.id}", json={"patient_name": "Tran Thi Binh"})
+
+    assert "patient_name" not in response.json()
+    [log] = audit_logs(session)
+    assert log.changes == {"patient_name": ["N*** V*** A***", "T*** T*** B***"]}
+
+
+@pytest.mark.parametrize("body", [{"status": "approved"}, {"total_vnd": -1}])
+def test_patch_rejects_bad_body(client: TestClient, session: Session, body: dict) -> None:
+    claim = add_claim(session)
+
+    assert client.patch(f"/claims/{claim.id}", json=body).status_code == 422
+    assert audit_logs(session) == []
+
+
+@pytest.mark.parametrize("status", [ClaimStatus.APPROVED, ClaimStatus.REJECTED])
+def test_patch_decided_claim_returns_409(
+    client: TestClient, session: Session, status: ClaimStatus
+) -> None:
+    claim = add_claim(session, status=status)
+
+    assert client.patch(f"/claims/{claim.id}", json={"hospital": "B"}).status_code == 409
+
+
+def test_patch_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.patch("/claims/999", json={}).status_code == 404

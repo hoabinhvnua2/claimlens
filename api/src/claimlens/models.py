@@ -1,14 +1,28 @@
+# KHÁI NIỆM: ORM với SQLModel
+# - Là gì: class Python tương ứng một bảng, giống entity của TypeORM. SQLModel ghép SQLAlchemy
+#   (nói chuyện với database) và Pydantic (kiểm tra dữ liệu).
+# - Mạnh: một kiểu dùng cho cả bảng và API; ít viết SQL. Yếu: class table=True KHÔNG tự kiểm tra
+#   dữ liệu khi tạo; che mất câu SQL thật.
+# - Khi nào dùng: ứng dụng CRUD. Truy vấn phức tạp thì viết SQL.
+# - Vì sao ở đây: hợp với FastAPI. Cách khác: SQLAlchemy thuần (dài hơn).
+#
+# KHÁI NIỆM: schema vào và ra (DTO)
+# - Là gì: class không có table=True, quy định API nhận gì và trả gì. Giống DTO của NestJS.
+# - Mạnh: trường nội bộ không lọt ra ngoài, client không sửa được trường cấm. Yếu: lặp tên trường.
+# - Khi nào dùng: mọi API. Vì sao ở đây: file_path và tên người bệnh không được trả ra.
+
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import JSON, BigInteger, Column, DateTime
 from sqlmodel import Field, Relationship, SQLModel
 
-# Money is whole VND. It uses BigInteger because a normal integer column stops
-# at about 2.1 billion.
+# Tiền là số nguyên VND. Dùng BigInteger vì cột integer thường chỉ chứa tới khoảng 2,1 tỷ.
 
 
+# StrEnum: enum mà mỗi giá trị cũng là chuỗi, giống string enum của TypeScript.
 class ClaimStatus(StrEnum):
     UPLOADED = "uploaded"
     EXTRACTING = "extracting"
@@ -35,20 +49,22 @@ class Claim(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     policy_id: str | None = Field(default=None, foreign_key="policy.id")
     status: ClaimStatus = Field(default=ClaimStatus.UPLOADED, index=True)
-    file_path: str  # internal, never returned by the API
+    file_path: str  # dùng nội bộ, không bao giờ trả ra API
     original_name: str = ""
     media_type: str
-    patient_name: str | None = None  # personal data
+    patient_name: str | None = None  # dữ liệu cá nhân
     hospital: str | None = None
     admission_date: date | None = None
     discharge_date: date | None = None
     diagnosis: str | None = None
     total_vnd: int | None = Field(default=None, sa_type=BigInteger)
+    # default_factory=list: mỗi object có một list riêng. sa_column JSON: lưu list vào cột JSON.
     warnings: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )
 
+    # Quan hệ một-nhiều, không phải cột. cascade_delete: xóa hồ sơ thì xóa luôn các dòng.
     line_items: list["LineItem"] = Relationship(back_populates="claim", cascade_delete=True)
 
 
@@ -76,7 +92,24 @@ class AuditLog(SQLModel, table=True):
     )
 
 
-# ---------- API responses ----------
+# ---------- Dữ liệu API nhận vào ----------
+
+
+# BaseModel của Pydantic (không phải SQLModel) vì schema này không liên quan tới bảng nào.
+class ClaimUpdate(BaseModel):
+    # Trường lạ (ví dụ "status") bị từ chối bằng lỗi 422, thay vì lặng lẽ bỏ qua.
+    model_config = ConfigDict(extra="forbid")
+
+    # Trường nào cũng có mặc định None để client chỉ cần gửi trường muốn sửa.
+    patient_name: str | None = None
+    hospital: str | None = None
+    admission_date: date | None = None
+    discharge_date: date | None = None
+    diagnosis: str | None = None
+    total_vnd: int | None = Field(default=None, ge=0)  # ge=0: không nhận số âm
+
+
+# ---------- Dữ liệu API trả ra ----------
 
 
 class LineItemRead(SQLModel):

@@ -3,6 +3,22 @@
 Start it first: `docker compose up -d db`. Set TEST_DATABASE_URL to use another one.
 """
 
+# KHÁI NIỆM: fixture của pytest
+# - Là gì: hàm chuẩn bị thứ test cần. Test chỉ việc khai báo tham số cùng tên. Gần giống
+#   beforeEach/afterEach của Jest, phần sau yield là phần dọn dẹp.
+# - Mạnh: dùng lại và ghép được. Yếu: phải tìm xem tham số từ đâu ra (thường ở conftest.py).
+# - scope="session": chỉ chạy một lần cho cả lượt test, dùng cho việc tốn thời gian.
+# - Vì sao ở đây: tạo database một lần, mỗi test có session riêng.
+#
+# KHÁI NIỆM: rollback bằng savepoint
+# - Là gì: savepoint là "điểm đánh dấu" bên trong transaction.
+# - Mạnh: nhanh, không phải xóa dữ liệu sau mỗi test. Yếu: không test được hai transaction
+#   chạy song song.
+# - Vì sao ở đây: route gọi commit() nhưng cuối test vẫn hủy được mọi thay đổi.
+#
+# KHÁI NIỆM: dependency_overrides
+# - Là gì: thay một dependency bằng bản khác khi test, giống overrideProvider() của NestJS.
+
 import os
 from collections.abc import Iterator
 from pathlib import Path

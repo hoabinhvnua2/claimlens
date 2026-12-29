@@ -1,5 +1,10 @@
 """Load two made-up policies. Safe to run more than once."""
 
+# KHÁI NIỆM: session.merge
+# - Là gì: chưa có id thì thêm mới, có rồi thì cập nhật (upsert), giống upsert của Prisma.
+# - Mạnh: chạy lại nhiều lần không trùng. Yếu: mỗi dòng thêm một câu SELECT, chậm nếu dữ liệu lớn.
+# - Vì sao ở đây: chỉ có hai hợp đồng.
+
 from sqlmodel import Session
 
 from claimlens.db import engine
@@ -27,10 +32,11 @@ POLICIES = [
 def main() -> None:
     with Session(engine) as session:
         for policy in POLICIES:
-            session.merge(policy)  # insert, or update the row with the same id
+            session.merge(policy)  # thêm mới, hoặc cập nhật dòng cùng id
         session.commit()
     print(f"Seeded {len(POLICIES)} policies")
 
 
+# Chỉ chạy main() khi gọi trực tiếp file này, không chạy khi file khác import nó.
 if __name__ == "__main__":
     main()

@@ -1,3 +1,16 @@
+# KHÁI NIỆM: dependency injection với Depends
+# - Là gì: route khai báo thứ nó cần, FastAPI tự gọi hàm tạo ra và truyền vào. Giống inject
+#   provider trong NestJS, nhưng chỉ dùng hàm, không cần class hay module.
+# - Mạnh: route không tự tạo tài nguyên; test thay được bằng bản giả. Yếu: luồng chạy bị "ẩn".
+# - Khi nào dùng: session, cấu hình, người đang đăng nhập.
+# - Vì sao ở đây: test đổi database và thư mục upload mà không sửa route.
+#
+# KHÁI NIỆM: Annotated
+# - Là gì: gắn thêm thông tin vào một kiểu. Annotated[Session, Depends(f)] nghĩa là
+#   "kiểu là Session, lấy bằng f". Giống decorator @Inject() đặt trên tham số.
+# - Mạnh: đặt tên một lần, dùng lại nhiều nơi. Yếu: cú pháp lạ.
+# - Vì sao ở đây: route chỉ cần viết "session: SessionDep".
+
 from typing import Annotated
 
 from fastapi import Depends
