@@ -1,4 +1,6 @@
 import { Link, useSearchParams } from "react-router";
+import { PAGE_SIZE } from "../api";
+import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
 import { dateTime, messageOf, money, STATUS_LABELS } from "../format";
 import { useClaims } from "../queries";
@@ -6,16 +8,26 @@ import type { Status } from "../types";
 import { UploadCard } from "./UploadCard";
 
 export function ClaimListPage() {
-  const { data: claims, error, isPending } = useClaims();
-  // Bộ lọc nằm trên URL (?status=...), nên bấm Back hoặc tải lại vẫn giữ nguyên.
+  // Bộ lọc và số trang nằm trên URL (?status=...&page=...): Back hoặc tải lại vẫn giữ nguyên.
   const [params, setParams] = useSearchParams();
   const filter = params.get("status") as Status | null;
-  const shown = claims?.filter((claim) => !filter || claim.status === filter) ?? [];
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const { data, error, isPending } = useClaims(filter, page);
+  const shown = data?.items ?? [];
+  const counts = data?.counts ?? {};
+  const all = Object.values(counts).reduce((sum, count) => sum + count, 0);
 
   const tabs: [Status | null, string][] = [
     [null, "Tất cả"],
     ...(Object.entries(STATUS_LABELS) as [Status, string][]),
   ];
+
+  // Đổi tab thì về trang 1: không ghi page lên URL.
+  const show = (status: Status | null, nextPage = 1) =>
+    setParams({
+      ...(status && { status }),
+      ...(nextPage > 1 && { page: String(nextPage) }),
+    });
 
   return (
     <>
@@ -28,11 +40,11 @@ export function ClaimListPage() {
             key={label}
             className="tab"
             aria-pressed={filter === status}
-            onClick={() => setParams(status ? { status } : {})}
+            onClick={() => show(status)}
           >
             {label}
             <span className="count">
-              {claims?.filter((c) => !status || c.status === status).length ?? 0}
+              {status ? (counts[status] ?? 0) : all}
             </span>
           </button>
         ))}
@@ -85,6 +97,15 @@ export function ClaimListPage() {
           </table>
         )}
       </div>
+
+      {data && (
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={data.total}
+          onChange={(next) => show(filter, next)}
+        />
+      )}
     </>
   );
 }

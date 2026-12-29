@@ -14,7 +14,26 @@ def test_list_is_empty(client: TestClient) -> None:
     response = client.get("/claims")
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "total": 0, "counts": {}}
+
+
+def test_list_is_filtered_and_paged_newest_first(client: TestClient, session: Session) -> None:
+    old, middle, new = (add_claim(session, status=ClaimStatus.NEEDS_REVIEW) for _ in range(3))
+    add_claim(session, status=ClaimStatus.APPROVED)
+
+    query = {"status": "needs_review", "page_size": 2}
+    first = client.get("/claims", params=query).json()
+    second = client.get("/claims", params={**query, "page": 2}).json()
+
+    assert [c["id"] for c in first["items"]] == [new.id, middle.id]
+    assert [c["id"] for c in second["items"]] == [old.id]
+    assert first["total"] == 3
+    assert first["counts"] == {"needs_review": 3, "approved": 1}
+
+
+@pytest.mark.parametrize("query", [{"page": 0}, {"page_size": 1000}, {"status": "paid"}])
+def test_list_rejects_bad_query(client: TestClient, query: dict) -> None:
+    assert client.get("/claims", params=query).status_code == 422
 
 
 def test_detail_hides_private_fields(client: TestClient, session: Session) -> None:

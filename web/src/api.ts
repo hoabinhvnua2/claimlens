@@ -1,6 +1,6 @@
 // Mọi lời gọi backend đi qua file này, nên key chỉ được gắn ở một chỗ.
 import { getKey, setKey } from "./auth";
-import type { Claim, ClaimPatch, ClaimRow } from "./types";
+import type { Claim, ClaimPage, ClaimPatch, ClaimRow, Status } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -45,7 +45,13 @@ const sendJson = <T>(path: string, method: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-export const listClaims = () => json<ClaimRow[]>("/claims");
+export const PAGE_SIZE = 20;
+
+export function listClaims(status: Status | null, page: number) {
+  const query = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
+  if (status) query.set("status", status);
+  return json<ClaimPage>(`/claims?${query}`);
+}
 export const getClaim = (id: number) => json<Claim>(`/claims/${id}`);
 export const getFile = (id: number) => request(`/claims/${id}/file`).then((r) => r.blob());
 export const patchClaim = (id: number, patch: ClaimPatch) =>

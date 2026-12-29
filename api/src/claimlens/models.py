@@ -156,6 +156,18 @@ class ClaimRead(SQLModel):
     created_at: datetime
 
 
+# KHÁI NIỆM: phân trang theo trang (offset)
+# - Là gì: client xin trang số N; server bỏ qua (N-1)*cỡ_trang dòng rồi lấy tiếp (OFFSET, LIMIT).
+# - Mạnh: đơn giản, nhảy thẳng tới trang bất kỳ, biết tổng số trang. Yếu: trang càng xa càng chậm;
+#   có dòng mới chen vào thì một dòng có thể hiện ở hai trang.
+# - Cách khác: cursor ("lấy tiếp sau id X"): ổn định và nhanh hơn, nhưng không nhảy trang được.
+# - Vì sao ở đây: số hồ sơ nhỏ, người duyệt cần biết còn bao nhiêu trang.
+class ClaimPage(BaseModel):
+    items: list[ClaimRead]
+    total: int  # số hồ sơ khớp bộ lọc, để tính số trang
+    counts: dict[ClaimStatus, int]  # số hồ sơ theo trạng thái, cho các tab
+
+
 class DecisionRead(BaseModel):
     """Quyết định đã ghi của hồ sơ, lấy từ audit log."""
 

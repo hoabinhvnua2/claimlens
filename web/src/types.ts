@@ -18,6 +18,12 @@ export interface ClaimRow {
   created_at: string;
 }
 
+export interface ClaimPage {
+  items: ClaimRow[];
+  total: number;
+  counts: Partial<Record<Status, number>>;
+}
+
 export interface Claim extends ClaimRow {
   admission_date: string | null;
   discharge_date: string | null;

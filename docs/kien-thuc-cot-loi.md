@@ -129,9 +129,12 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 - Đang sửa dở thì không cho duyệt, để không duyệt trên số liệu cũ.
 - `PATCH` chỉ gửi trường đã sửa. Tên người bệnh đã che không bao giờ được gửi ngược lại.
 - Khóa nút tải lên khi đang gửi: mỗi lần tải là một lần gọi model, tốn tiền.
+- Phân trang ở **server**; chia trang ở trình duyệt thì vẫn phải tải hết.
+- Chặn rời trang cần hai lớp: `useBlocker` trong app, `beforeunload` khi đóng tab.
+- Test component theo hành vi (bấm, gõ, xem request đã gửi), không theo cách viết bên trong.
 - Mỗi màn hình có URL riêng (React Router); dữ liệu server do TanStack Query giữ, sau khi ghi thì
   cập nhật cache.
-- File: `web/src/` (bắt đầu từ `router.tsx`, `queries.ts`, `pages/ClaimEditor.tsx`, `draft.ts`).
+- File: `web/src/` (bắt đầu từ `routes.tsx`, `queries.ts`, `pages/ClaimEditor.tsx`, `draft.ts`).
 - Tự hỏi: vì sao biến `VITE_` không giữ được bí mật?
 
 ## Chưa làm

@@ -5,10 +5,16 @@
 //   polling. Yếu: thêm thư viện; phải nhớ làm mới cache sau khi ghi.
 // - Khi nào dùng: app đọc ghi qua API. Không dùng cho state thuần giao diện.
 // - Vì sao ở đây: danh sách, chi tiết, polling và cập nhật sau khi sửa đều cần những việc đó.
-import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ApiError, getClaim, getFile, listClaims } from "./api";
 import { isPending } from "./format";
-import type { Claim } from "./types";
+import type { Claim, Status } from "./types";
 
 const POLL_MS = 1500;
 
@@ -23,7 +29,13 @@ export const queryClient = new QueryClient({
   },
 });
 
-export const useClaims = () => useQuery({ queryKey: ["claims"], queryFn: listClaims });
+export const useClaims = (status: Status | null, page: number) =>
+  useQuery({
+    queryKey: ["claims", status, page],
+    queryFn: () => listClaims(status, page),
+    // Đang tải trang mới thì giữ trang cũ trên màn hình, bảng không chớp trắng.
+    placeholderData: keepPreviousData,
+  });
 
 export const useClaim = (id: number) =>
   useQuery({

@@ -38,9 +38,9 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 
 from claimlens.auth import ReviewerDep, require_reviewer
 from claimlens.deps import AIDep, SessionDep, SettingsDep
@@ -50,6 +50,7 @@ from claimlens.models import (
     AuditLog,
     Claim,
     ClaimDetail,
+    ClaimPage,
     ClaimRead,
     ClaimStatus,
     ClaimUpdate,
@@ -124,10 +125,25 @@ def upload_claim(
     return claim
 
 
-@router.get("", response_model=list[ClaimRead])
-def list_claims(session: SessionDep):
+@router.get("", response_model=ClaimPage)
+def list_claims(
+    session: SessionDep,
+    status: ClaimStatus | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,  # le=100: không cho xin cả bảng
+):
+    # Đếm theo trạng thái bằng MỘT câu GROUP BY, không tải các hồ sơ về.
+    grouped = session.exec(select(Claim.status, func.count()).group_by(col(Claim.status))).all()
+    counts = {name: count for name, count in grouped}
+
     # col() giúp mypy hiểu Claim.id là cột nên có .desc(). Sắp hồ sơ mới nhất lên đầu.
-    return session.exec(select(Claim).order_by(col(Claim.id).desc())).all()
+    statement = select(Claim).order_by(col(Claim.id).desc())
+    if status:
+        statement = statement.where(Claim.status == status)
+    items = session.exec(statement.offset((page - 1) * page_size).limit(page_size)).all()
+
+    total = counts.get(status, 0) if status else sum(counts.values())
+    return {"items": items, "total": total, "counts": counts}
 
 
 @router.get("/{claim_id}", response_model=ClaimDetail)

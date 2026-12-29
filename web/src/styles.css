@@ -91,6 +91,10 @@ tr.clickable:hover { background: #f8faff; }
 .spinner { width: 28px; height: 28px; margin: 0 auto; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.pagination { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: rgb(16 24 40 / 45%); }
+.dialog { max-width: 420px; margin: 0; }
+
 @media (max-width: 960px) {
   .page, .topbar { padding-left: 16px; padding-right: 16px; }
   .split, .upload { grid-template-columns: 1fr; }

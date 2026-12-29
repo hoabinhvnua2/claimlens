@@ -6,8 +6,14 @@ import type { Claim } from "../types";
 
 type Decision = "approved" | "rejected";
 
-export function DecisionPanel({ claim, blocked }: { claim: Claim; blocked: boolean }) {
-  const [note, setNote] = useState("");
+interface Props {
+  claim: Claim;
+  note: string;
+  onNoteChange: (note: string) => void;
+  blocked: boolean;
+}
+
+export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
   // Quyết định không hoàn tác được, nên bấm một lần chỉ chọn, bấm xác nhận mới gửi.
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const decide = useClaimMutation((decision: Decision) => decideClaim(claim.id, decision, note));
@@ -34,7 +40,7 @@ export function DecisionPanel({ claim, blocked }: { claim: Claim; blocked: boole
           rows={3}
           value={note}
           maxLength={500}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => onNoteChange(e.target.value)}
         />
       </label>
       {blocked && <p className="muted">Lưu hoặc hoàn tác thay đổi trước khi quyết định.</p>}

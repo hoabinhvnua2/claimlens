@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { patchClaim } from "../api";
+import { LeaveGuard } from "../components/LeaveGuard";
 import { changedFields, parseMoney, toDraft, type Draft } from "../draft";
 import { messageOf, money } from "../format";
 import { useClaimMutation } from "../queries";
@@ -18,6 +19,8 @@ const FIELDS: { name: keyof Draft; label: string; type?: string; wide?: boolean 
 
 export function ClaimEditor({ claim }: { claim: Claim }) {
   const [draft, setDraft] = useState(() => toDraft(claim));
+  // Ghi chú nằm ở đây (không ở DecisionPanel) để rời trang cũng được cảnh báo.
+  const [note, setNote] = useState("");
   const save = useClaimMutation((patch: ClaimPatch) => patchClaim(claim.id, patch));
 
   // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
@@ -30,10 +33,19 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
     save.mutate(patch, { onSuccess: (updated) => setDraft(toDraft(updated)) });
   }
 
-  const decision = <DecisionPanel claim={claim} blocked={dirty || save.isPending} />;
+  const unsaved = (editable && dirty) || (!claim.decision && note.trim() !== "");
+  const decision = (
+    <DecisionPanel
+      claim={claim}
+      note={note}
+      onNoteChange={setNote}
+      blocked={dirty || save.isPending}
+    />
+  );
 
   return (
     <>
+      <LeaveGuard when={unsaved} />
       {/* Đã quyết định thì kết quả là điều cần thấy đầu tiên, nên đưa lên trên. */}
       {claim.decision && decision}
       {claim.status === "failed" && (

@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+//
+// KHÁI NIỆM: test component với Testing Library
+// - Là gì: dựng component trong DOM giả (jsdom), rồi thao tác như người dùng: tìm theo nhãn, bấm,
+//   gõ. fetch được thay bằng bản giả nên không cần server.
+// - Mạnh: test hành vi, đổi cách viết component mà test không hỏng. Yếu: jsdom không vẽ giao diện
+//   thật, nên lỗi CSS, trình xem PDF, kéo thả... không bắt được.
+// - Vì sao dựng cả app chứ không từng component: điều cần kiểm tra là luồng (router, cache, form).
+import { QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setKey } from "./auth";
+import { queryClient } from "./queries";
+import { routes } from "./routes";
+import type { Claim } from "./types";
+
+const claim: Claim = {
+  id: 1,
+  policy_id: "P-001",
+  status: "needs_review",
+  hospital: "Bệnh viện A",
+  total_vnd: 500_000,
+  warnings: [],
+  created_at: "2026-12-29T00:00:00Z",
+  admission_date: null,
+  discharge_date: null,
+  diagnosis: "Cúm",
+  patient_name: "N*** V*** A***",
+  line_items: [],
+  decision: null,
+};
+
+/** Các request app đã gửi, ví dụ "PATCH /api/claims/1". */
+let sent: { call: string; body: unknown }[] = [];
+let status = 200;
+
+beforeEach(() => {
+  sent = [];
+  status = 200;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    sent.push({ call: `${init.method ?? "GET"} ${url}`, body });
+    if (status !== 200) return Response.json({ detail: "lỗi" }, { status });
+    if (url.endsWith("/file")) return new Response("%PDF", { headers: {} });
+    if (url.startsWith("/api/claims?")) {
+      return Response.json({ items: [claim], total: 45, counts: { needs_review: 45 } });
+    }
+    return Response.json({ ...claim, ...(body as object) });
+  });
+  // jsdom không có hai hàm này.
+  URL.createObjectURL = () => "blob:test";
+  URL.revokeObjectURL = () => {};
+  setKey("test-key");
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.unstubAllGlobals();
+});
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { router, user: userEvent.setup() };
+}
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+it("blocks approval while edited, then saves only the changed field", async () => {
+  const { user } = open("/claims/1");
+  const diagnosis = await screen.findByLabelText("Chẩn đoán");
+  expect(button("Duyệt").disabled).toBe(false);
+
+  await user.clear(diagnosis);
+  await user.type(diagnosis, "Viêm phổi");
+  expect(button("Duyệt").disabled).toBe(true);
+  await user.click(button("Lưu thay đổi"));
+
+  await vi.waitFor(() => expect(button("Duyệt").disabled).toBe(false));
+  const patch = sent.find((r) => r.call === "PATCH /api/claims/1");
+  expect(patch?.body).toEqual({ diagnosis: "Viêm phổi" });
+});
+
+it("sends a decision only after it is confirmed", async () => {
+  const { user } = open("/claims/1");
+  await user.click(await screen.findByRole("button", { name: "Từ chối" }));
+  expect(sent.some((r) => r.call.startsWith("POST"))).toBe(false);
+
+  await user.click(button("Xác nhận"));
+
+  await vi.waitFor(() =>
+    expect(sent.find((r) => r.call === "POST /api/claims/1/decision")?.body).toEqual({
+      decision: "rejected",
+      note: null,
+    }),
+  );
+});
+
+it("asks before leaving with unsaved changes", async () => {
+  const { user, router } = open("/claims/1");
+  await user.type(await screen.findByLabelText("Chẩn đoán"), " nặng");
+  const back = screen.getByRole("link", { name: "← Danh sách hồ sơ" });
+
+  await user.click(back);
+  await user.click(await screen.findByRole("button", { name: "Ở lại" }));
+  expect(router.state.location.pathname).toBe("/claims/1");
+
+  await user.click(back);
+  await user.click(await screen.findByRole("button", { name: "Bỏ thay đổi" }));
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+});
+
+it("asks the server for the next page and keeps it in the URL", async () => {
+  const { user, router } = open("/?status=needs_review");
+  await screen.findByText("Trang 1 / 3 (45 hồ sơ)");
+
+  await user.click(button("Trang sau"));
+
+  await screen.findByText("Trang 2 / 3 (45 hồ sơ)");
+  expect(router.state.location.search).toBe("?status=needs_review&page=2");
+  expect(sent.at(-1)?.call).toBe("GET /api/claims?page=2&page_size=20&status=needs_review");
+});
+
+it("returns to sign-in when the key is refused", async () => {
+  status = 401;
+  open("/");
+
+  await screen.findByRole("heading", { name: "Đăng nhập người duyệt" });
+});
