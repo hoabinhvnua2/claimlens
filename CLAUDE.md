@@ -6,13 +6,27 @@ ClaimLens: AI-assisted review of hospital insurance claims. Personal project on 
 
 ## Current state (2026-12-29)
 
-Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. In lesson 04, claim upload, list, detail and file routes exist; `PATCH` and decisions do not. Extraction, rules, retrieval, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
+Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. In lesson 04, claim upload, list, detail, file and `PATCH` routes exist; decisions do not. Extraction, rules, retrieval, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
 
-The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`, whose row order is the study order). The older private notes in `claimlens-claude-kit/notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `claimlens-claude-kit/CLAUDE.local.md` says how to work with the owner.
+The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`, whose row order is the study order). The older private notes in `notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `CLAUDE.local.md` says how to work with the owner.
 
 ## How to work here
 
 This is a learning project: the owner is new to Python and writes the code themselves. Go one lesson step at a time, explain, give hints and review. Write implementation code for them only when they ask.
+
+### Code the owner can learn from
+
+These apply to all code written or suggested here.
+
+- Write plain, readable code: clear names and small functions. Prefer the obvious way over a clever or compact one.
+- Comment every part a Python beginner could find hard to follow: say what it does and why. Do not comment lines that are already obvious.
+- Before using a concept the project has not used yet (a language feature, library, pattern or technique), explain it to the owner first, in Vietnamese:
+  1. What it is, compared with TypeScript or NestJS where something is similar.
+  2. Its strengths and weaknesses.
+  3. When to use it.
+  4. Why it is used in this case, and what the alternative would be.
+- Put a short version of those four points in a comment at the top of the file that first uses the concept. Later files do not repeat it; they name that file.
+- Explanatory comments are in Vietnamese. Names and commit messages stay in English.
 
 ## Commands
 
@@ -65,7 +79,7 @@ The browser cannot send `x-api-key` from `<iframe>` or `<img>`, so the web app f
 
 ## Conventions
 
-- Code, comments, commits and docs in English, except the lessons in `docs/plan/` and `api/README.md`. Text shown to reviewers in Vietnamese.
+- Code, commits and docs in English, except the lessons in `docs/plan/`, `api/README.md` and explanatory comments, which are in Vietnamese. Text shown to reviewers in Vietnamese.
 - One commit per finished step, together with its tests.
 - Never commit `.env`, `data/`, `notes/` or `CLAUDE.local.md`.
 

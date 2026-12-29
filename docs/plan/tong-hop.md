@@ -1,0 +1,81 @@
+# Tổng hợp tiến độ ClaimLens
+
+Cập nhật: 29/12/2026. Nội dung từng bài xem ở [README.md](README.md).
+
+✅ đã xong và đã kiểm tra · 🟡 đang làm · ⬜ chưa làm
+
+Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa là đã nắm hết kiến thức. Phần câu hỏi ôn được đánh dấu riêng.
+
+## Nền tảng
+
+### 🟡 Bài 00. Chuẩn bị
+
+- ✅ Repo git, `.gitignore`, commit đầu tiên
+- ✅ Chuyển `notes/`, `.claude/`, `CLAUDE.local.md` ra gốc, xóa thư mục kit (chưa commit)
+- ✅ `uv` và Docker đã cài
+- ⬜ Trả lời câu hỏi ôn
+
+### ⬜ Bài 01. Python cho dev TypeScript
+
+- ⬜ 5 bài tập (chưa có thư mục `scratch/`)
+- ⬜ Trả lời câu hỏi ôn
+
+### 🟡 Bài 02. API và database trên Docker
+
+- ✅ `GET /health` và test
+- ✅ Dockerfile, Docker Compose
+- ✅ 4 bảng, migration Alembic, chạy được trên database trống
+- ✅ Nạp 2 hợp đồng giả
+- ✅ Dữ liệu còn sau khi `down` rồi `up`
+- ⬜ Phần tự làm: viết SQL tay, thử `POST /echo`
+- ⬜ Trả lời câu hỏi ôn
+
+### 🟡 Bài 04. API hồ sơ
+
+- ✅ Bước 1: `GET /claims`, `GET /claims/{id}`
+- ✅ Bước 2: `POST /claims` (upload, kiểm tra file)
+- ✅ Bước 3: `GET /claims/{id}/file`
+- ✅ Bước 4: `PATCH /claims/{id}` và `audit_log` (chưa commit)
+- ⬜ Bước 5: `POST /claims/{id}/decision` **(việc tiếp theo)**
+- ⬜ Trả lời câu hỏi ôn
+
+## Làm thêm ngoài lộ trình ban đầu
+
+- ✅ Test chạy trên PostgreSQL, có test kiểm tra migration
+- ✅ Thêm bài 15 đến 21 (prompt, RAG, eval, vận hành)
+- ✅ Quy tắc viết code để học (chưa commit)
+- ✅ Comment giải thích khái niệm trong code (chưa commit)
+
+## Chưa làm, theo thứ tự học
+
+### Chặng 1. Trích xuất
+
+- ⬜ 05. Dữ liệu mẫu: 8 hồ sơ giả và đáp án
+- ⬜ 06. Trích xuất bằng Claude
+- ⬜ 07. Quy tắc kiểm tra bằng code
+
+### Chặng 2. Đo và chỉnh
+
+- ⬜ 08. Đánh giá độ chính xác
+- ⬜ 15. Prompt engineering
+- ⬜ 09. Bảo mật
+
+### Chặng 3. RAG
+
+- ⬜ 16. Embedding và pgvector
+- ⬜ 17. Đo retrieval
+- ⬜ 18. Hybrid search và rerank
+
+### Chặng 4. Giao diện và agent
+
+- ⬜ 10. Màn hình duyệt (React)
+- ⬜ 11. Agent
+- ⬜ 19. RAG trong agent
+- ⬜ 20. Đánh giá agent
+
+### Chặng 5. Hoàn thiện
+
+- ⬜ 12. MCP server
+- ⬜ 13. CI và phát hành
+- ⬜ 21. Vận hành
+- ⬜ 14. Memory
