@@ -121,14 +121,18 @@ def failed(file: str, expected: ClaimData, error: str) -> FileScore:
 
 
 def run_eval(
-    client: Anthropic, settings: Settings, samples: Path, only: list[str] | None = None
+    client: Anthropic,
+    settings: Settings,
+    samples: Path,
+    only: list[str] | None = None,
+    group: str | None = None,
 ) -> list[FileScore]:
     """Đọc từng file trong manifest.json bằng Claude rồi chấm. Mỗi file là một lần gọi."""
     manifest = json.loads((samples / "manifest.json").read_text(encoding="utf-8"))
     scores = []
     for entry in manifest:
         name = entry["file"]
-        if only and name not in only:
+        if (only and name not in only) or (group and entry["group"] != group):
             continue
         answer = (samples / entry["expected"]).read_text(encoding="utf-8")
         expected = ClaimData.model_validate_json(answer)
@@ -166,7 +170,7 @@ def prompt_version() -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
-def report(scores: list[FileScore], settings: Settings, date: str) -> str:
+def report(scores: list[FileScore], settings: Settings, date: str, group: str | None = None) -> str:
     """Bảng Markdown: độ đúng từng trường, chi phí, và những chỗ sai."""
     total = len(scores)
     lines = [
@@ -175,7 +179,7 @@ def report(scores: list[FileScore], settings: Settings, date: str) -> str:
         # Ngoặc đơn: cho người đọc biết hai chuỗi này cố ý nối làm một phần tử.
         (
             f"Model: `{settings.claude_model}`, effort: `{settings.claude_effort}`, "
-            f"prompt: `{prompt_version()}`, số hồ sơ: {total}"
+            f"prompt: `{prompt_version()}`, bộ: {group or 'tất cả'}, số hồ sơ: {total}"
         ),
         "",
         "| Trường | Đúng |",

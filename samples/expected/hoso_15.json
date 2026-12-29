@@ -1,0 +1,30 @@
+{
+  "patient_name": "Trương Công Vinh",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-04-08",
+  "discharge_date": "2026-04-13",
+  "diagnosis": "Tăng huyết áp",
+  "total_vnd": 3970000,
+  "line_items": [
+    {
+      "description": "Tiền giường 5 ngày",
+      "amount_vnd": 1750000
+    },
+    {
+      "description": "Điện tim",
+      "amount_vnd": 180000
+    },
+    {
+      "description": "Siêu âm tim",
+      "amount_vnd": 560000
+    },
+    {
+      "description": "Thuốc hạ áp",
+      "amount_vnd": 835000
+    },
+    {
+      "description": "Xét nghiệm sinh hóa",
+      "amount_vnd": 645000
+    }
+  ]
+}

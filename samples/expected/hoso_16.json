@@ -1,0 +1,22 @@
+{
+  "patient_name": "Trịnh Gia Bảo",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-12-01",
+  "discharge_date": "2026-12-05",
+  "diagnosis": "Viêm tiểu phế quản",
+  "total_vnd": 2350000,
+  "line_items": [
+    {
+      "description": "Tiền giường nhi 4 ngày",
+      "amount_vnd": 1400000
+    },
+    {
+      "description": "Khí dung",
+      "amount_vnd": 360000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 590000
+    }
+  ]
+}

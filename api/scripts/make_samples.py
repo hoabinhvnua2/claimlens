@@ -1,4 +1,4 @@
-"""Sinh 8 hồ sơ viện phí giả, đáp án và manifest vào thư mục samples/.
+"""Sinh 18 hồ sơ viện phí giả (8 cơ bản, 10 khó), đáp án và manifest vào thư mục samples/.
 
 Chạy trong api/: uv run python scripts/make_samples.py
 """
@@ -20,16 +20,16 @@ Chạy trong api/: uv run python scripts/make_samples.py
 
 import json
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pypdfium2
 from PIL import Image, ImageFilter
 from reportlab.lib import colors
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
+from samples_common import BLANK, BODY, FOOTER, TITLE, Sample, money, vn_date
+from samples_hard import HARD_SAMPLES
 
 SAMPLES = Path(__file__).parents[2] / "samples"
 
@@ -41,30 +41,6 @@ FONTS = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     ),
 ]
-
-
-@dataclass
-class Sample:
-    name: str
-    case: str  # tình huống đang thử, chỉ để người đọc code hiểu
-    policy_id: str
-    patient_name: str | None
-    hospital: str
-    admission_date: str | None  # dạng ISO "2026-12-01"
-    discharge_date: str | None
-    diagnosis: str
-    items: list[tuple[str, int]]  # (nội dung, số tiền VND)
-    printed_total: int | None = None  # chỉ đặt khi cố ý in tổng sai
-    insurance_paid: int = 0  # phần BHYT trả
-    photo: bool = False  # True: xuất ảnh JPG giả bản chụp
-    # field(default_factory=list): mỗi object một list riêng, không dùng chung.
-    warnings: list[str] = field(default_factory=list)
-
-    @property  # gọi sample.total như thuộc tính, giống getter của TypeScript
-    def total(self) -> int:
-        if self.printed_total is not None:
-            return self.printed_total
-        return sum(amount for _, amount in self.items)
 
 
 def childbirth_items() -> list[tuple[str, int]]:
@@ -219,17 +195,6 @@ SAMPLE_LIST = [
 ]
 
 
-def money(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".")  # 10350000 -> "10.350.000"
-
-
-def vn_date(iso: str | None) -> str:
-    if iso is None:
-        return "................"
-    year, month, day = iso.split("-")
-    return f"{day}/{month}/{year}"
-
-
 def register_fonts() -> None:
     for regular, bold in FONTS:
         if Path(regular).is_file() and Path(bold).is_file():
@@ -239,12 +204,10 @@ def register_fonts() -> None:
     raise SystemExit("Không tìm thấy font Arial hay DejaVu để viết tiếng Việt")
 
 
-def write_pdf(sample: Sample, path: Path) -> None:
-    body = ParagraphStyle("body", fontName="Body", fontSize=10, leading=15)
-    title = ParagraphStyle("title", fontName="Bold", fontSize=13, leading=20, alignment=1)
-
+def standard_layout(sample: Sample) -> list:
     rows = [["STT", "Nội dung", "Thành tiền (VND)"]]
     rows += [[str(i), text, money(amount)] for i, (text, amount) in enumerate(sample.items, 1)]
+    assert sample.total is not None  # mẫu chuẩn luôn có dòng tổng
     rows.append(["", "TỔNG CỘNG", money(sample.total)])
     if sample.insurance_paid:
         rows.append(["", "Quỹ BHYT chi trả", money(sample.insurance_paid)])
@@ -261,18 +224,22 @@ def write_pdf(sample: Sample, path: Path) -> None:
         ]
     )
 
-    story = [
-        Paragraph(sample.hospital.upper(), body),
-        Paragraph("BẢNG KÊ CHI PHÍ KHÁM CHỮA BỆNH", title),
-        Paragraph(f"Họ tên người bệnh: {sample.patient_name or '................'}", body),
-        Paragraph(f"Ngày vào viện: {vn_date(sample.admission_date)}", body),
-        Paragraph(f"Ngày ra viện: {vn_date(sample.discharge_date)}", body),
-        Paragraph(f"Chẩn đoán: {sample.diagnosis}", body),
+    return [
+        Paragraph(sample.hospital.upper(), BODY),
+        Paragraph("BẢNG KÊ CHI PHÍ KHÁM CHỮA BỆNH", TITLE),
+        Paragraph(f"Họ tên người bệnh: {sample.patient_name or BLANK}", BODY),
+        Paragraph(f"Ngày vào viện: {vn_date(sample.admission_date)}", BODY),
+        Paragraph(f"Ngày ra viện: {vn_date(sample.discharge_date)}", BODY),
+        Paragraph(f"Chẩn đoán: {sample.diagnosis}", BODY),
         Spacer(1, 10),
         table,
         Spacer(1, 10),
-        Paragraph("Tài liệu giả lập để thử phần mềm. Không phải chứng từ thật.", body),
     ]
+
+
+def write_pdf(sample: Sample, path: Path) -> None:
+    layout = sample.layout or standard_layout
+    story = [*layout(sample), Paragraph(FOOTER, BODY)]
     # invariant=1: chạy lại ra file giống hệt, git không báo thay đổi giả.
     SimpleDocTemplate(str(path), invariant=1).build(story)
 
@@ -285,6 +252,9 @@ def write_photo(sample: Sample, path: Path) -> None:
     page: Image.Image = document[0].render(scale=2).to_pil().convert("RGB")
     document.close()
     temp.unlink()
+    if sample.damage:
+        sample.damage(page).save(path, quality=70)
+        return
     tilted = page.rotate(2.5, expand=True, fillcolor=(200, 200, 195), resample=Image.BICUBIC)
     tilted.filter(ImageFilter.GaussianBlur(0.8)).save(path, quality=70)
 
@@ -315,7 +285,7 @@ def main() -> None:
     (SAMPLES / "expected").mkdir(parents=True, exist_ok=True)
     manifest = []
 
-    for sample in SAMPLE_LIST:
+    for sample in [*SAMPLE_LIST, *HARD_SAMPLES]:
         file_name = f"{sample.name}.{'jpg' if sample.photo else 'pdf'}"
         writer = write_photo if sample.photo else write_pdf
         writer(sample, SAMPLES / file_name)
@@ -326,12 +296,14 @@ def main() -> None:
                 "expected": f"expected/{sample.name}.json",
                 "policy_id": sample.policy_id,
                 "expected_warnings": sample.warnings,
+                "group": sample.group,
             }
         )
         lines = sum(amount for _, amount in sample.items)
         print(
             f"{file_name:12} {len(sample.items):3} dòng  "
-            f"cộng {money(lines):>11}  in {money(sample.total):>11}  {sample.case}"
+            f"cộng {money(lines):>11}  "
+            f"in {'-' if sample.total is None else money(sample.total):>11}  {sample.case}"
         )
 
     write_json(SAMPLES / "manifest.json", manifest)

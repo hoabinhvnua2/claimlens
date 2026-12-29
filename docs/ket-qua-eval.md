@@ -1,6 +1,7 @@
 # Kết quả eval trích xuất
 
-Mỗi dòng là một lượt đo thật bằng `api/scripts/evaluate.py`, trên 8 hồ sơ trong `samples/`.
+Mỗi dòng là một lượt đo thật bằng `api/scripts/evaluate.py`, trên hồ sơ trong `samples/`. Bộ `basic` là `hoso_01` đến `hoso_08`; bộ `hard` là
+`hoso_09` đến `hoso_18`, mỗi file gài một bẫy (**chưa đo**).
 
 | Ngày | Model | Effort | Prompt | Trường đúng | Dòng đúng | Cảnh báo đúng | USD mỗi hồ sơ | Giây |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -74,7 +74,7 @@ class PerfectAI(FakeAI):
 def test_perfect_answers_score_full_marks_on_the_real_samples() -> None:
     scores = run_eval(PerfectAI(), Settings(), SAMPLES)
 
-    assert len(scores) == 8
+    assert len(scores) == 18
     assert all(all(s.correct[field] for field in FIELDS) for s in scores)
     assert all(s.warnings_ok for s in scores)
 
@@ -88,3 +88,12 @@ def test_failed_file_stays_in_the_denominator() -> None:
     text = report(scores, Settings(), "2026-12-29")
     assert "| total_vnd | 0/1 |" in text
     assert "ValueError" in text
+
+
+def test_group_limits_which_files_are_read() -> None:
+    fake = FakeAI()
+
+    scores = run_eval(fake, Settings(), SAMPLES, group="hard")
+
+    assert [s.file for s in scores][:2] == ["hoso_09.pdf", "hoso_10.pdf"]
+    assert len(fake.requests) == 10

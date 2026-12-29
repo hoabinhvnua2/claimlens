@@ -2,7 +2,8 @@
 
 Chạy trong api/:
   uv run python scripts/evaluate.py                  # chỉ cho biết sẽ gọi gì, chưa gọi
-  uv run python scripts/evaluate.py --yes            # gọi thật cả 8 hồ sơ
+  uv run python scripts/evaluate.py --yes            # gọi thật cả 18 hồ sơ
+  uv run python scripts/evaluate.py --yes --group hard   # chỉ 10 hồ sơ khó
   uv run python scripts/evaluate.py --yes --model claude-sonnet-5-6 hoso_01.pdf hoso_02.pdf
 """
 
@@ -30,6 +31,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Chấm độ chính xác trích xuất")
     parser.add_argument("files", nargs="*", help="tên file trong samples/; bỏ trống là tất cả")
     parser.add_argument("--yes", action="store_true", help="đồng ý gọi Claude thật (tốn tiền)")
+    parser.add_argument("--group", choices=["basic", "hard"], help="chỉ đo một bộ")
     parser.add_argument("--model", help="đổi model cho lượt đo này")
     parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     args = parser.parse_args()
@@ -40,16 +42,16 @@ def main() -> None:
     settings = settings.model_copy(update={k: v for k, v in changes.items() if v})
 
     if not args.yes:
-        count = len(args.files) or "tất cả"
+        count = len(args.files) or f"bộ {args.group or 'tất cả'}: các"
         print(f"Sẽ gọi {settings.claude_model} cho {count} hồ sơ. Thêm --yes để chạy thật.")
         return
 
     now = datetime.now()
-    scores = run_eval(get_ai(), settings, SAMPLES, args.files)
+    scores = run_eval(get_ai(), settings, SAMPLES, args.files, args.group)
     if not scores:
         print("Không có file nào khớp trong manifest.json")
         return
-    text = report(scores, settings, f"{now:%Y-%m-%d %H:%M}")
+    text = report(scores, settings, f"{now:%Y-%m-%d %H:%M}", args.group)
     print(text)
 
     RESULTS.mkdir(parents=True, exist_ok=True)

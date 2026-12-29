@@ -1,0 +1,30 @@
+{
+  "patient_name": "Mai Đức Thịnh",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-10-01",
+  "discharge_date": "2026-10-06",
+  "diagnosis": "Viêm phế quản cấp",
+  "total_vnd": 4300000,
+  "line_items": [
+    {
+      "description": "Tiền giường",
+      "amount_vnd": 2000000
+    },
+    {
+      "description": "Khí dung",
+      "amount_vnd": 270000
+    },
+    {
+      "description": "Thuốc kháng sinh tiêm",
+      "amount_vnd": 950000
+    },
+    {
+      "description": "Xét nghiệm đờm",
+      "amount_vnd": 360000
+    },
+    {
+      "description": "Chụp X-quang",
+      "amount_vnd": 720000
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "patient_name": "Dương Khánh Linh",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-05-11",
+  "discharge_date": "2026-05-14",
+  "diagnosis": "Viêm tụy cấp",
+  "total_vnd": 5250000,
+  "line_items": [
+    {
+      "description": "Thuốc giảm tiết",
+      "amount_vnd": 1450000
+    },
+    {
+      "description": "Thuốc giảm đau",
+      "amount_vnd": 380000
+    },
+    {
+      "description": "Dịch truyền",
+      "amount_vnd": 620000
+    },
+    {
+      "description": "Amylase máu",
+      "amount_vnd": 240000
+    },
+    {
+      "description": "Công thức máu",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Siêu âm tụy",
+      "amount_vnd": 320000
+    },
+    {
+      "description": "Tiền giường 3 ngày",
+      "amount_vnd": 1500000
+    },
+    {
+      "description": "Đặt ống thông dạ dày",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Theo dõi mạch huyết áp",
+      "amount_vnd": 180000
+    }
+  ]
+}
