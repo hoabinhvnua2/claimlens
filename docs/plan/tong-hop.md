@@ -51,7 +51,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 ### Chặng 1. Trích xuất
 
 - 🟡 05. Dữ liệu mẫu: đã sinh 8 hồ sơ và đáp án, **chờ bạn soát tay** và trả lời câu hỏi ôn
-- 🟡 06. Trích xuất bằng Claude: đã chạy thật trên 8 file, **chưa thử upload qua API với key thật**
+- 🟡 06. Trích xuất bằng Claude: đã chạy thật, kể cả một lần upload qua API (`hoso_02`), **chờ bạn trả lời câu hỏi ôn**
 - 🟡 07. Quy tắc kiểm tra bằng code: xong và có test, **chờ bạn trả lời câu hỏi ôn**
 
 ### Chặng 2. Đo và chỉnh
