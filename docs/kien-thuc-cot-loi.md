@@ -11,6 +11,26 @@ Phần nào chưa làm thì chưa có ở đây; mỗi bài mới xong sẽ thê
 4. **Đọc số phải hỏi: so có công bằng không, mẫu có đủ lớn không, bài thử có đủ khó không.**
 5. **Prompt là lời dặn, code là ràng buộc.** Điều bắt buộc đúng thì đừng chỉ dặn model.
 
+## Khi kết quả sai thì sửa ở đâu
+
+Đi từ trên xuống, dừng ở khâu **đầu tiên** sai.
+
+```text
+Đọc hồ sơ:    file → [1. nhận file] → [2. Claude đọc] → [3. code kiểm tra] → [4. người duyệt]
+Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7. Claude trả lời, bài 19]
+```
+
+| Khâu | Thấy gì | Kiểm tra gì | Cách sửa |
+| --- | --- | --- | --- |
+| 1. Nhận file | Tải lên bị từ chối (400, 413) | Loại file, byte đầu, dung lượng | Sửa file, hoặc sửa luật trong `routers/claims.py` |
+| 2. Claude đọc | Hồ sơ `failed`, hoặc kẹt ở `extracting` | Log: lý do dừng hoặc loại lỗi; server có khởi động lại không | Sửa theo lỗi; kẹt thì cần hàng đợi (chưa làm) |
+| 2. Claude đọc | Trường sai, thiếu dòng | So với file gốc, chạy eval | Sửa prompt hoặc khuôn dữ liệu, đổi model, rồi eval lại |
+| 3. Code kiểm tra | Đọc đúng mà cảnh báo sai hoặc thiếu | Test của quy tắc | Sửa `rules.py`, thêm test; **không** sửa prompt |
+| 4. Người duyệt | Sửa hay duyệt bị 409 | Trạng thái hồ sơ | Đúng thiết kế: đã quyết định thì không sửa được |
+| 5. Cắt và index | Tìm ra nội dung cũ, hoặc không ra gì | Đã index chưa, đúng model embedding chưa | Chạy lại `index_policies.py` |
+| 6. Tìm | Điều cần thiết không nằm trong k đoạn đầu | recall@k, danh sách câu trượt | Đổi cách cắt đoạn, tìm lai, rerank (bài 18) |
+| 7. Trả lời | Đủ điều khoản mà vẫn kết luận sai (chưa làm) | Đọc những đoạn đã đưa cho model | Sửa prompt, bắt trích dẫn, đổi model (bài 19 đo) |
+
 ## 1. Trích xuất: Claude đọc hồ sơ
 
 - Ép đầu ra theo khuôn (structured output, `schemas.ClaimData`) thay vì tự tách chữ từ câu trả lời.
