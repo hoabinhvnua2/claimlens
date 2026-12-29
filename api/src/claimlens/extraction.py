@@ -29,6 +29,7 @@ from sqlmodel import Session
 
 from claimlens.config import Settings
 from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem
+from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,7 @@ def save_result(session: Session, claim: Claim, result: ExtractionResult) -> Non
         for item in result.data.line_items
         if item.description is not None and item.amount_vnd is not None
     ]
+    claim.warnings = check_claim(claim)  # kiểm tra đúng những gì sẽ được lưu
     claim.status = ClaimStatus.NEEDS_REVIEW
 
     # Lưu model và số token để sau này tính chi phí và so sánh.

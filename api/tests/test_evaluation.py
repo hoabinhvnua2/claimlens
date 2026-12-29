@@ -76,6 +76,7 @@ def test_perfect_answers_score_full_marks_on_the_real_samples() -> None:
 
     assert len(scores) == 8
     assert all(all(s.correct[field] for field in FIELDS) for s in scores)
+    assert all(s.warnings_ok for s in scores)
 
 
 def test_failed_file_stays_in_the_denominator() -> None:

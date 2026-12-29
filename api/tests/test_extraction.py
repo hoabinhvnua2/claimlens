@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 
 import pytest
 from conftest import FakeAI
@@ -99,3 +100,19 @@ def test_every_field_is_required_so_the_model_cannot_skip_it() -> None:
     schema = ClaimData.model_json_schema()
 
     assert set(schema["required"]) == set(schema["properties"])
+
+
+def test_warnings_follow_extraction_and_patch(
+    client: TestClient, session: Session, fake_ai: FakeAI
+) -> None:
+    fake_ai.data.admission_date = date(2026, 10, 1)
+    fake_ai.data.discharge_date = date(2026, 10, 3)
+    fake_ai.data.total_vnd = 680_000  # các dòng chỉ cộng được 500.000
+
+    claim = upload(client, session, PDF, "application/pdf")
+    [warning] = claim.warnings
+    assert "680.000" in warning and "500.000" in warning
+
+    response = client.patch(f"/claims/{claim.id}", json={"total_vnd": 500_000})
+
+    assert response.json()["warnings"] == []

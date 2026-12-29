@@ -55,6 +55,7 @@ from claimlens.models import (
     DecisionIn,
     Policy,
 )
+from claimlens.rules import check_claim
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -170,6 +171,7 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep):
         },
     )
     claim.sqlmodel_update(updates)  # chép các giá trị mới vào object
+    claim.warnings = check_claim(claim)  # tính lại: sửa đúng thì cảnh báo tự mất
     session.add(claim)
     session.add(log)
     session.commit()  # một transaction: sửa hồ sơ và ghi log cùng thành công hoặc cùng không

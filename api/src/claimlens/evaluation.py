@@ -27,6 +27,7 @@ from anthropic import Anthropic
 
 from claimlens.config import Settings
 from claimlens.extraction import SYSTEM_PROMPT, ExtractionResult, extract
+from claimlens.rules import find_problems
 from claimlens.schemas import ClaimData, ExtractedItem
 
 MEDIA_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png"}
@@ -72,6 +73,7 @@ class FileScore:
     seconds: float = 0.0
     model: str = ""
     error: str | None = None
+    warnings_ok: bool = False  # cảnh báo cuối cùng có đúng như mong đợi không
 
 
 def score(file: str, expected: ClaimData, actual: ClaimData) -> FileScore:
@@ -140,6 +142,8 @@ def run_eval(
             scores.append(failed(name, expected, type(error).__name__))
             continue
         item = score(name, expected, result.data)
+        codes = [problem.code for problem in find_problems(result.data)]
+        item.warnings_ok = sorted(codes) == sorted(entry["expected_warnings"])
         item.seconds = time.perf_counter() - start
         item.model = result.model
         item.input_tokens = result.input_tokens
@@ -183,6 +187,7 @@ def report(scores: list[FileScore], settings: Settings, date: str) -> str:
     costs = [cost for s in scores if (cost := cost_usd(s)) is not None]
     lines += [
         "",
+        f"- Hồ sơ ra đúng cảnh báo: {sum(s.warnings_ok for s in scores)}/{total}",
         f"- Dòng chi phí đúng: {found}/{expected}, thừa {sum(s.lines_extra for s in scores)}",
         (
             f"- Token: {sum(s.input_tokens for s in scores)} vào, "

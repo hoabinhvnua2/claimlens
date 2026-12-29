@@ -24,13 +24,13 @@ flowchart LR
     api --> db
     api --> disk
     api -->|trích xuất, chưa gọi thật| claude
-    api -.-> rules
+    api --> rules
     api -.-> agent
     agent -.-> claude
     agent -.-> rag
 
     classDef todo stroke-dasharray: 5 5
-    class web,rules,agent,rag todo
+    class web,agent,rag todo
 ```
 
 ## 2. Upload và trích xuất (bài 04 và 06)
@@ -56,7 +56,7 @@ sequenceDiagram
         B->>C: system prompt, file base64, schema ClaimData
         C-->>B: JSON theo schema, số token
         alt stop_reason là end_turn
-            B->>D: lưu trường, line_item, audit log (extract)
+            B->>D: lưu trường, line_item, cảnh báo, audit log (extract)
             B->>D: đổi sang needs_review
         else lỗi API, bị cắt, bị từ chối
             B->>B: log số hồ sơ và loại lỗi
@@ -90,7 +90,7 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
     a[GET /claims/id và /claims/id/file] --> b{AI đọc đúng?}
-    b -->|sai| c[PATCH: khóa dòng, sửa, ghi audit log edit]
+    b -->|sai| c[PATCH: khóa dòng, sửa, tính lại cảnh báo,<br/>ghi audit log edit]
     c --> a
     b -->|đúng| d[POST /claims/id/decision]
     d --> e{đang needs_review?}
@@ -102,7 +102,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    x[Trích xuất xong hoặc sau PATCH] -.-> r[rules.check_claim tạo cảnh báo]
+    x[Trích xuất xong hoặc sau PATCH] --> r[rules.check_claim tạo cảnh báo<br/>đã làm]
     r -.-> ask[Người duyệt yêu cầu đề xuất]
     ask -.-> t[agent tra hợp đồng, code tính tiền chi trả]
     t -.-> s[tìm điều khoản bằng RAG]
@@ -164,5 +164,5 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 ## Điểm yếu đang biết
 
 - Server tắt giữa lúc đọc: hồ sơ kẹt ở `extracting`, chưa có gì cứu.
-- `warnings` luôn rỗng vì chưa có `rules.py` (bài 07).
+- Người duyệt vẫn chấp nhận được hồ sơ còn cảnh báo (chỉ agent sau này bị cấm đề xuất duyệt).
 - Chưa có đăng nhập: `actor` trong audit log đang ghi cứng là `reviewer` (bài 09).
