@@ -7,7 +7,7 @@
 1. Viết test trước cho `check_claim(data) -> list[str]`, chạy và thấy **đỏ**.
 2. Viết `rules.py`: thiếu trường bắt buộc, tổng không khớp, ngày ra trước ngày vào. Câu cảnh báo bằng tiếng Việt.
 3. Gọi sau khi trích xuất và sau mỗi `PATCH`.
-4. Thêm test chạy qua `manifest.json`.
+4. Thêm test chạy qua `manifest.json`. `expected_warnings` ở đó là **mã** (`total_mismatch`, `missing_discharge_date`, `discharge_before_admission`, `missing_patient_name`), nên `rules.py` cần gắn mỗi câu cảnh báo tiếng Việt với một mã.
 
 ## Xong khi
 

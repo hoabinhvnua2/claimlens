@@ -1,0 +1,58 @@
+[
+  {
+    "file": "hoso_01.pdf",
+    "expected": "expected/hoso_01.json",
+    "policy_id": "P-001",
+    "expected_warnings": []
+  },
+  {
+    "file": "hoso_02.pdf",
+    "expected": "expected/hoso_02.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "total_mismatch"
+    ]
+  },
+  {
+    "file": "hoso_03.pdf",
+    "expected": "expected/hoso_03.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "missing_discharge_date"
+    ]
+  },
+  {
+    "file": "hoso_04.pdf",
+    "expected": "expected/hoso_04.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "discharge_before_admission"
+    ]
+  },
+  {
+    "file": "hoso_05.pdf",
+    "expected": "expected/hoso_05.json",
+    "policy_id": "P-002",
+    "expected_warnings": []
+  },
+  {
+    "file": "hoso_06.pdf",
+    "expected": "expected/hoso_06.json",
+    "policy_id": "P-001",
+    "expected_warnings": [
+      "missing_patient_name"
+    ]
+  },
+  {
+    "file": "hoso_07.jpg",
+    "expected": "expected/hoso_07.json",
+    "policy_id": "P-001",
+    "expected_warnings": []
+  },
+  {
+    "file": "hoso_08.pdf",
+    "expected": "expected/hoso_08.json",
+    "policy_id": "P-001",
+    "expected_warnings": []
+  }
+]

@@ -1,0 +1,26 @@
+{
+  "patient_name": "Hoàng Gia Hân",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-06-09",
+  "discharge_date": "2026-06-15",
+  "diagnosis": "Thoát vị đĩa đệm",
+  "total_vnd": 14750000,
+  "line_items": [
+    {
+      "description": "Phẫu thuật cột sống",
+      "amount_vnd": 9500000
+    },
+    {
+      "description": "Chụp cộng hưởng từ",
+      "amount_vnd": 2200000
+    },
+    {
+      "description": "Tiền giường 6 ngày",
+      "amount_vnd": 1800000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 1250000
+    }
+  ]
+}

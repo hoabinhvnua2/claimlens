@@ -1,0 +1,178 @@
+{
+  "patient_name": "Ngô Bích Ngọc",
+  "hospital": "Bệnh viện Phụ sản Trăng Non",
+  "admission_date": "2026-11-20",
+  "discharge_date": "2026-11-25",
+  "diagnosis": "Sinh con, mổ lấy thai",
+  "total_vnd": 13350000,
+  "line_items": [
+    {
+      "description": "Phẫu thuật lấy thai",
+      "amount_vnd": 6500000
+    },
+    {
+      "description": "Gây tê tủy sống",
+      "amount_vnd": 1200000
+    },
+    {
+      "description": "Tiền giường khoa sản ngày 1",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Công chăm sóc mẹ ngày 1",
+      "amount_vnd": 120000
+    },
+    {
+      "description": "Công chăm sóc trẻ sơ sinh ngày 1",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Thuốc giảm đau ngày 1",
+      "amount_vnd": 85000
+    },
+    {
+      "description": "Thuốc kháng sinh ngày 1",
+      "amount_vnd": 160000
+    },
+    {
+      "description": "Dịch truyền ngày 1",
+      "amount_vnd": 70000
+    },
+    {
+      "description": "Vật tư thay băng ngày 1",
+      "amount_vnd": 45000
+    },
+    {
+      "description": "Suất ăn ngày 1",
+      "amount_vnd": 90000
+    },
+    {
+      "description": "Tiền giường khoa sản ngày 2",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Công chăm sóc mẹ ngày 2",
+      "amount_vnd": 120000
+    },
+    {
+      "description": "Công chăm sóc trẻ sơ sinh ngày 2",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Thuốc giảm đau ngày 2",
+      "amount_vnd": 85000
+    },
+    {
+      "description": "Thuốc kháng sinh ngày 2",
+      "amount_vnd": 160000
+    },
+    {
+      "description": "Dịch truyền ngày 2",
+      "amount_vnd": 70000
+    },
+    {
+      "description": "Vật tư thay băng ngày 2",
+      "amount_vnd": 45000
+    },
+    {
+      "description": "Suất ăn ngày 2",
+      "amount_vnd": 90000
+    },
+    {
+      "description": "Tiền giường khoa sản ngày 3",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Công chăm sóc mẹ ngày 3",
+      "amount_vnd": 120000
+    },
+    {
+      "description": "Công chăm sóc trẻ sơ sinh ngày 3",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Thuốc giảm đau ngày 3",
+      "amount_vnd": 85000
+    },
+    {
+      "description": "Thuốc kháng sinh ngày 3",
+      "amount_vnd": 160000
+    },
+    {
+      "description": "Dịch truyền ngày 3",
+      "amount_vnd": 70000
+    },
+    {
+      "description": "Vật tư thay băng ngày 3",
+      "amount_vnd": 45000
+    },
+    {
+      "description": "Suất ăn ngày 3",
+      "amount_vnd": 90000
+    },
+    {
+      "description": "Tiền giường khoa sản ngày 4",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Công chăm sóc mẹ ngày 4",
+      "amount_vnd": 120000
+    },
+    {
+      "description": "Công chăm sóc trẻ sơ sinh ngày 4",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Thuốc giảm đau ngày 4",
+      "amount_vnd": 85000
+    },
+    {
+      "description": "Thuốc kháng sinh ngày 4",
+      "amount_vnd": 160000
+    },
+    {
+      "description": "Dịch truyền ngày 4",
+      "amount_vnd": 70000
+    },
+    {
+      "description": "Vật tư thay băng ngày 4",
+      "amount_vnd": 45000
+    },
+    {
+      "description": "Suất ăn ngày 4",
+      "amount_vnd": 90000
+    },
+    {
+      "description": "Tiền giường khoa sản ngày 5",
+      "amount_vnd": 450000
+    },
+    {
+      "description": "Công chăm sóc mẹ ngày 5",
+      "amount_vnd": 120000
+    },
+    {
+      "description": "Công chăm sóc trẻ sơ sinh ngày 5",
+      "amount_vnd": 110000
+    },
+    {
+      "description": "Thuốc giảm đau ngày 5",
+      "amount_vnd": 85000
+    },
+    {
+      "description": "Thuốc kháng sinh ngày 5",
+      "amount_vnd": 160000
+    },
+    {
+      "description": "Dịch truyền ngày 5",
+      "amount_vnd": 70000
+    },
+    {
+      "description": "Vật tư thay băng ngày 5",
+      "amount_vnd": 45000
+    },
+    {
+      "description": "Suất ăn ngày 5",
+      "amount_vnd": 90000
+    }
+  ]
+}

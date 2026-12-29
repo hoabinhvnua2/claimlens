@@ -1,0 +1,26 @@
+{
+  "patient_name": "Đỗ Quốc Bảo",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-12-20",
+  "discharge_date": null,
+  "diagnosis": "Sốt xuất huyết Dengue",
+  "total_vnd": 3860000,
+  "line_items": [
+    {
+      "description": "Tiền giường tạm tính",
+      "amount_vnd": 900000
+    },
+    {
+      "description": "Giường dịch vụ theo yêu cầu",
+      "amount_vnd": 1500000
+    },
+    {
+      "description": "Xét nghiệm máu",
+      "amount_vnd": 820000
+    },
+    {
+      "description": "Dịch truyền",
+      "amount_vnd": 640000
+    }
+  ]
+}

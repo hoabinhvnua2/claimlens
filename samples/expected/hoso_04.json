@@ -1,0 +1,26 @@
+{
+  "patient_name": "Vũ Thị Lan",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-09-18",
+  "discharge_date": "2026-09-11",
+  "diagnosis": "Gãy xương cẳng tay",
+  "total_vnd": 3280000,
+  "line_items": [
+    {
+      "description": "Nắn chỉnh và bó bột",
+      "amount_vnd": 2400000
+    },
+    {
+      "description": "Chụp X-quang",
+      "amount_vnd": 360000
+    },
+    {
+      "description": "Thuốc giảm đau",
+      "amount_vnd": 420000
+    },
+    {
+      "description": "Giấy tờ hành chính",
+      "amount_vnd": 100000
+    }
+  ]
+}

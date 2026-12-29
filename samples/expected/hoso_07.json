@@ -1,0 +1,26 @@
+{
+  "patient_name": "Bùi Anh Tuấn",
+  "hospital": "Bệnh viện Đa khoa Hướng Dương",
+  "admission_date": "2026-07-14",
+  "discharge_date": "2026-07-16",
+  "diagnosis": "Sỏi thận",
+  "total_vnd": 4985000,
+  "line_items": [
+    {
+      "description": "Tán sỏi ngoài cơ thể",
+      "amount_vnd": 3200000
+    },
+    {
+      "description": "Siêu âm",
+      "amount_vnd": 250000
+    },
+    {
+      "description": "Tiền giường 2 ngày",
+      "amount_vnd": 800000
+    },
+    {
+      "description": "Thuốc",
+      "amount_vnd": 735000
+    }
+  ]
+}

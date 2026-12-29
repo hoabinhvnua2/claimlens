@@ -1,0 +1,30 @@
+{
+  "patient_name": "Lê Minh Khang",
+  "hospital": "Bệnh viện Đa khoa Mẫu Đơn",
+  "admission_date": "2026-11-02",
+  "discharge_date": "2026-11-06",
+  "diagnosis": "Viêm ruột thừa cấp",
+  "total_vnd": 10350000,
+  "line_items": [
+    {
+      "description": "Phẫu thuật nội soi cắt ruột thừa",
+      "amount_vnd": 5800000
+    },
+    {
+      "description": "Tiền giường 4 ngày",
+      "amount_vnd": 1600000
+    },
+    {
+      "description": "Xét nghiệm máu",
+      "amount_vnd": 750000
+    },
+    {
+      "description": "Siêu âm ổ bụng",
+      "amount_vnd": 300000
+    },
+    {
+      "description": "Thuốc và dịch truyền",
+      "amount_vnd": 1900000
+    }
+  ]
+}
