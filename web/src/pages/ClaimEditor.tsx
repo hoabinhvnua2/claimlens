@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { patchClaim } from "../api";
 import { LeaveGuard } from "../components/LeaveGuard";
-import { changedFields, parseMoney, toDraft, type Draft } from "../draft";
+import { changedFields, hasInvalidTotal, parseMoney, toDraft, type Draft } from "../draft";
 import { messageOf, money } from "../format";
 import { useClaimMutation } from "../queries";
 import type { Claim, ClaimPatch } from "../types";
@@ -26,10 +26,14 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
   // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
   const editable = claim.status === "needs_review" || claim.status === "failed";
   const patch = changedFields(claim, draft);
-  const dirty = Object.keys(patch).length > 0;
+  const invalidTotal = hasInvalidTotal(claim, draft);
+  // Số tiền gõ sai không nằm trong patch nhưng vẫn là thay đổi chưa lưu.
+  const dirty = Object.keys(patch).length > 0 || invalidTotal;
+  const total = parseMoney(draft.total_vnd);
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (invalidTotal) return;
     save.mutate(patch, { onSuccess: (updated) => setDraft(toDraft(updated)) });
   }
 
@@ -71,7 +75,10 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
               <input
                 type={type ?? "text"}
                 inputMode={name === "total_vnd" ? "numeric" : undefined}
-                className={name in patch ? "changed" : undefined}
+                className={
+                  name in patch || (name === "total_vnd" && invalidTotal) ? "changed" : undefined
+                }
+                aria-invalid={name === "total_vnd" && invalidTotal}
                 value={draft[name]}
                 placeholder={
                   name === "patient_name" && claim.patient_name
@@ -82,7 +89,11 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
                 onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
               />
               {name === "total_vnd" && (
-                <span className="muted">{money(parseMoney(draft.total_vnd))}</span>
+                <span className="muted">
+                  {total === "invalid"
+                    ? "Số tiền không hợp lệ. Ví dụ đúng: 6.080.000"
+                    : money(total)}
+                </span>
               )}
             </label>
           ))}
@@ -98,7 +109,11 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
             >
               Hoàn tác
             </button>
-            <button type="submit" className="btn primary" disabled={!dirty || save.isPending}>
+            <button
+              type="submit"
+              className="btn primary"
+              disabled={!dirty || invalidTotal || save.isPending}
+            >
               {save.isPending ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
           </div>

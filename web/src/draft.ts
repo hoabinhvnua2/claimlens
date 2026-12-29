@@ -21,21 +21,51 @@ export const toDraft = (claim: Claim): Draft => ({
   total_vnd: claim.total_vnd?.toString() ?? "",
 });
 
-// "6.080.000" hoặc "6,080,000" đều thành 6080000.
-export const parseMoney = (text: string): number | null => {
-  const digits = text.replace(/\D/g, "");
-  return digits ? Number(digits) : null;
-};
+// Chỉ chữ số: "6080000".
+const PLAIN = /^\d+$/;
+// Có dấu ngăn cách hàng nghìn: "6.080.000", "6,080,000" hoặc "6 080 000".
+// \1 nghĩa là "đúng ký tự nhóm 1 đã bắt được", nên mọi dấu ngăn cách phải giống nhau.
+const GROUPED = /^\d{1,3}([.,\s])\d{3}(\1\d{3})*$/;
+// Phần lẻ bằng 0 ở cuối: ",0", ",00" hoặc ".00". Tiền đồng không có phần lẻ khác 0.
+const ZERO_DECIMALS = /[.,]00?$/;
+const CURRENCY = /\s*(đ|₫|vnd|vnđ)$/i;
 
-/** Chỉ những trường khác giá trị đang lưu. Ô bị xóa trắng gửi null (xóa giá trị). */
+/**
+ * Đọc số tiền người duyệt gõ. Trả null khi ô trống, "invalid" khi không chắc là số nào.
+ * Không đoán: "6.080.000,00" mà chỉ xóa dấu thì thành 608 triệu, sai 100 lần.
+ */
+export function parseMoney(text: string): number | null | "invalid" {
+  const amount = text.trim().replace(CURRENCY, "");
+  if (text.trim() === "") return null;
+  for (const candidate of [amount, amount.replace(ZERO_DECIMALS, "")]) {
+    if (PLAIN.test(candidate) || GROUPED.test(candidate)) {
+      return Number(candidate.replace(/\D/g, ""));
+    }
+  }
+  return "invalid";
+}
+
+// Chuỗi rỗng, toàn khoảng trắng và null đều là "không có giá trị".
+const clean = (text: string | null) => text?.trim() || null;
+
+/** Ô tổng tiền đã bị sửa thành thứ không đọc được. Giá trị cũ chưa đụng tới thì không báo. */
+export const hasInvalidTotal = (claim: Claim, draft: Draft) =>
+  draft.total_vnd !== toDraft(claim).total_vnd && parseMoney(draft.total_vnd) === "invalid";
+
+/**
+ * Chỉ những trường khác giá trị đang lưu. Ô bị xóa trắng gửi null (xóa giá trị).
+ * Số tiền không đọc được thì không nằm trong kết quả; hỏi hasInvalidTotal trước khi lưu.
+ */
 export function changedFields(claim: Claim, draft: Draft): ClaimPatch {
   const patch: ClaimPatch = {};
-  if (draft.patient_name.trim()) patch.patient_name = draft.patient_name.trim();
+  const newName = clean(draft.patient_name);
+  if (newName) patch.patient_name = newName;
   for (const name of ["hospital", "admission_date", "discharge_date", "diagnosis"] as const) {
-    const value = draft[name].trim() || null;
-    if (value !== claim[name]) patch[name] = value;
+    const value = clean(draft[name]);
+    // Làm sạch cả hai phía: AI có thể trả "Bệnh viện A " và đó không phải là người duyệt sửa.
+    if (value !== clean(claim[name])) patch[name] = value;
   }
   const total = parseMoney(draft.total_vnd);
-  if (total !== claim.total_vnd) patch.total_vnd = total;
+  if (total !== "invalid" && total !== claim.total_vnd) patch.total_vnd = total;
   return patch;
 }

@@ -89,6 +89,18 @@ it("blocks approval while edited, then saves only the changed field", async () =
   expect(patch?.body).toEqual({ diagnosis: "Viêm phổi" });
 });
 
+it("refuses to save an amount it cannot read", async () => {
+  const { user } = open("/claims/1");
+  const total = await screen.findByLabelText(/Tổng chi phí/);
+
+  await user.clear(total);
+  await user.type(total, "-5000");
+
+  await screen.findByText(/Số tiền không hợp lệ/);
+  expect(button("Lưu thay đổi").disabled).toBe(true);
+  expect(button("Duyệt").disabled).toBe(true);
+});
+
 it("sends a decision only after it is confirmed", async () => {
   const { user } = open("/claims/1");
   await user.click(await screen.findByRole("button", { name: "Từ chối" }));

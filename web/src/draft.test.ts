@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { errorMessage } from "./api";
-import { changedFields, parseMoney, toDraft } from "./draft";
+import { changedFields, hasInvalidTotal, parseMoney, toDraft } from "./draft";
 import type { Claim } from "./types";
 
 const claim: Claim = {
@@ -29,12 +29,40 @@ describe("changedFields", () => {
 
     expect(changedFields(claim, draft)).toEqual({ total_vnd: 6_080_000, diagnosis: null });
   });
+
+  it("ignores stray spaces and empty strings the AI stored", () => {
+    const messy = { ...claim, hospital: "Bệnh viện A ", diagnosis: "" };
+
+    expect(changedFields(messy, toDraft(messy))).toEqual({});
+  });
+
+  it("never sends an unreadable total, but reports it", () => {
+    const draft = { ...toDraft(claim), total_vnd: "-5000" };
+
+    expect(changedFields(claim, draft)).toEqual({});
+    expect(hasInvalidTotal(claim, draft)).toBe(true);
+    expect(hasInvalidTotal(claim, toDraft(claim))).toBe(false);
+  });
 });
 
 it("reads money written with separators", () => {
   expect(parseMoney("6,080,000 đ")).toBe(6_080_000);
+  expect(parseMoney("6 080 000")).toBe(6_080_000);
+  expect(parseMoney("6080000")).toBe(6_080_000);
   expect(parseMoney("")).toBeNull();
 });
+
+it("drops zero decimals instead of multiplying by 100", () => {
+  expect(parseMoney("6.080.000,00")).toBe(6_080_000);
+  expect(parseMoney("6,080,000.00 VND")).toBe(6_080_000);
+});
+
+it.each(["-5000", "6.080.000,50", "6.08", "6.080,000", "1.2.3", "sáu triệu", "đ"])(
+  "refuses to guess %s",
+  (text) => {
+    expect(parseMoney(text)).toBe("invalid");
+  },
+);
 
 it("turns FastAPI errors into one line", () => {
   const body = { detail: [{ loc: ["body", "total_vnd"], msg: "must be >= 0" }] };
