@@ -11,7 +11,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 ### 🟡 Bài 00. Chuẩn bị
 
 - ✅ Repo git, `.gitignore`, commit đầu tiên
-- ✅ Chuyển `notes/`, `.claude/`, `CLAUDE.local.md` ra gốc, xóa thư mục kit (chưa commit)
+- ✅ Chuyển `notes/`, `.claude/`, `CLAUDE.local.md` ra gốc, xóa thư mục kit
 - ✅ `uv` và Docker đã cài
 - ⬜ Trả lời câu hỏi ôn
 
@@ -30,21 +30,21 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 - ⬜ Phần tự làm: viết SQL tay, thử `POST /echo`
 - ⬜ Trả lời câu hỏi ôn
 
-### 🟡 Bài 04. API hồ sơ
+### ✅ Bài 04. API hồ sơ
 
 - ✅ Bước 1: `GET /claims`, `GET /claims/{id}`
 - ✅ Bước 2: `POST /claims` (upload, kiểm tra file)
 - ✅ Bước 3: `GET /claims/{id}/file`
-- ✅ Bước 4: `PATCH /claims/{id}` và `audit_log` (chưa commit)
-- ⬜ Bước 5: `POST /claims/{id}/decision` **(việc tiếp theo)**
-- ⬜ Trả lời câu hỏi ôn
+- ✅ Bước 4: `PATCH /claims/{id}` và `audit_log`
+- ✅ Bước 5: `POST /claims/{id}/decision`
+- ✅ Trả lời câu hỏi ôn
 
 ## Làm thêm ngoài lộ trình ban đầu
 
 - ✅ Test chạy trên PostgreSQL, có test kiểm tra migration
 - ✅ Thêm bài 15 đến 21 (prompt, RAG, eval, vận hành)
-- ✅ Quy tắc viết code để học (chưa commit)
-- ✅ Comment giải thích khái niệm trong code (chưa commit)
+- ✅ Quy tắc viết code để học
+- ✅ Comment giải thích khái niệm trong code
 
 ## Chưa làm, theo thứ tự học
 

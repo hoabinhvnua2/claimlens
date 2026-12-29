@@ -11,6 +11,13 @@
 #   schema phải tùy chọn. Dùng khi sửa vài trường; thay cả object thì dùng PUT.
 # - Vì sao ở đây: người duyệt thường chỉ sửa một, hai trường AI đọc sai.
 #
+# KHÁI NIỆM: khóa dòng (with_for_update=True)
+# - Là gì: SELECT ... FOR UPDATE. Request khác muốn khóa cùng dòng phải chờ transaction này xong.
+# - Mạnh: hai request duyệt cùng lúc không thể cùng thành công. Yếu: request sau phải chờ;
+#   khóa nhiều dòng sai thứ tự có thể gây deadlock.
+# - Khi nào dùng: đọc một giá trị rồi dựa vào đó để ghi.
+# - Vì sao ở đây: không khóa thì cả hai cùng thấy "needs_review". Cách khác: cột version.
+#
 # KHÁI NIỆM: transaction và audit log
 # - Transaction: mọi thay đổi trước một commit() cùng được ghi, hoặc không ghi gì.
 #   Mạnh: dữ liệu không lệch. Yếu: mở lâu thì giữ khóa, người khác phải chờ.
@@ -27,7 +34,7 @@ from fastapi.responses import FileResponse
 from sqlmodel import col, select
 
 from claimlens.deps import SessionDep, SettingsDep
-from claimlens.masking import mask_name
+from claimlens.masking import mask_name, mask_name_in_text
 from claimlens.models import (
     AuditLog,
     Claim,
@@ -35,6 +42,7 @@ from claimlens.models import (
     ClaimRead,
     ClaimStatus,
     ClaimUpdate,
+    DecisionIn,
     Policy,
 )
 
@@ -122,7 +130,8 @@ def get_claim_file(claim_id: int, session: SessionDep):
 
 @router.patch("/{claim_id}", response_model=ClaimDetail)
 def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep):
-    claim = session.get(Claim, claim_id)
+    # Khóa dòng để không sửa được hồ sơ đang được duyệt ở request khác.
+    claim = session.get(Claim, claim_id, with_for_update=True)
     if claim is None:
         raise HTTPException(404, "Không tìm thấy hồ sơ")
     if claim.status in LOCKED:
@@ -161,3 +170,29 @@ def describe_change(name: str, old: object, new: object) -> list[str | None]:
 def as_text(value: object) -> str | None:
     # JSON không có kiểu ngày, nên đổi sang chuỗi. None giữ nguyên để thành null.
     return None if value is None else str(value)
+
+
+@router.post("/{claim_id}/decision", response_model=ClaimDetail)
+def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep):
+    # Đây là đường DUY NHẤT đổi quyết định của hồ sơ. Không tool nào của AI được gọi.
+    claim = session.get(Claim, claim_id, with_for_update=True)
+    if claim is None:
+        raise HTTPException(404, "Không tìm thấy hồ sơ")
+    # Chỉ hồ sơ đang chờ duyệt. Duyệt lần hai rơi vào đây và nhận 409.
+    if claim.status != ClaimStatus.NEEDS_REVIEW:
+        raise HTTPException(409, "Hồ sơ không ở trạng thái chờ duyệt")
+
+    old_status = claim.status
+    claim.status = ClaimStatus(body.decision)  # đổi chuỗi "approved" thành giá trị của enum
+
+    # [giá trị cũ, giá trị mới], cùng định dạng với log của PATCH.
+    changes: dict[str, list[str | None]] = {"status": [old_status, claim.status]}
+    if body.note is not None:
+        # note là chữ tự do nên có thể chứa tên người bệnh.
+        changes["note"] = [None, mask_name_in_text(body.note, claim.patient_name)]
+
+    session.add(claim)
+    session.add(AuditLog(claim_id=claim_id, action="decision", actor="reviewer", changes=changes))
+    session.commit()  # một transaction: đổi trạng thái và ghi log cùng được hoặc cùng không
+    session.refresh(claim)
+    return claim

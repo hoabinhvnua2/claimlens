@@ -13,7 +13,7 @@
 
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import JSON, BigInteger, Column, DateTime
@@ -132,3 +132,21 @@ class ClaimDetail(ClaimRead):
     discharge_date: date | None
     diagnosis: str | None
     line_items: list[LineItemRead]
+
+
+# ========= Decision =======
+
+
+# KHÁI NIỆM: Literal
+# - Là gì: kiểu chỉ nhận đúng các giá trị được liệt kê, giống union "a" | "b" của TypeScript.
+# - Mạnh: ngắn gọn; Pydantic tự trả 422 khi sai giá trị, /docs hiện sẵn các lựa chọn.
+#   Yếu: không có tên để dùng lại hay duyệt qua các giá trị như enum.
+# - Khi nào dùng: vài lựa chọn, chỉ dùng ở một chỗ. Dùng nhiều nơi thì chọn StrEnum.
+# - Vì sao ở đây: người duyệt chỉ được chọn 2 trong số các trạng thái của ClaimStatus.
+class DecisionIn(BaseModel):
+    # Trường lạ (ví dụ "status") bị từ chối, client không tự đặt được trạng thái.
+    model_config = ConfigDict(extra="forbid")
+
+    # Không có giá trị mặc định nên bắt buộc phải gửi: body rỗng không thể thành "duyệt".
+    decision: Literal["approved", "rejected"]
+    note: str | None = Field(default=None, max_length=500)  # lý do, tối đa 500 ký tự

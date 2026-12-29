@@ -197,3 +197,44 @@ def test_patch_decided_claim_returns_409(
 
 def test_patch_missing_claim_returns_404(client: TestClient) -> None:
     assert client.patch("/claims/999", json={}).status_code == 404
+
+
+def test_decision_changes_status_once(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW)
+    url = f"/claims/{claim.id}/decision"
+
+    first = client.post(url, json={"decision": "approved"})
+    second = client.post(url, json={"decision": "rejected"})
+
+    assert first.status_code == 200
+    assert first.json()["status"] == "approved"
+    assert second.status_code == 409
+    [log] = audit_logs(session)  # lần bị từ chối không ghi log
+    assert log.action == "decision"
+    assert log.changes == {"status": ["needs_review", "approved"]}
+
+
+def test_decision_masks_patient_name_in_note(client: TestClient, session: Session) -> None:
+    claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW, patient_name="Nguyen Van An")
+
+    response = client.post(
+        f"/claims/{claim.id}/decision",
+        json={"decision": "rejected", "note": "NGUYEN VAN AN thiếu giấy ra viện"},
+    )
+
+    assert response.status_code == 200
+    [log] = audit_logs(session)
+    assert log.changes["note"] == [None, "N*** V*** A*** thiếu giấy ra viện"]
+
+
+def test_decision_requires_needs_review(client: TestClient, session: Session) -> None:
+    claim = add_claim(session)  # trạng thái mặc định là uploaded
+
+    response = client.post(f"/claims/{claim.id}/decision", json={"decision": "approved"})
+
+    assert response.status_code == 409
+    assert audit_logs(session) == []
+
+
+def test_decision_on_missing_claim_returns_404(client: TestClient) -> None:
+    assert client.post("/claims/999/decision", json={"decision": "approved"}).status_code == 404

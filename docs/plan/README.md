@@ -19,7 +19,7 @@ Bí quá 20 phút thì hỏi. Khi hỏi, dán nguyên lỗi và nói bạn đã 
 | [00. Chuẩn bị](00-chuan-bi.md) | git, uv, Docker | [ ] |
 | [01. Python cho dev TypeScript](01-python-cho-dev-ts.md) | cú pháp, type hint, decorator | [ ] |
 | [02. API và database trên Docker](02-api-database.md) | FastAPI, Docker Compose, PostgreSQL, Alembic | [ ] |
-| [04. API hồ sơ](04-api-ho-so.md) | upload, sửa, duyệt, audit log | [ ] |
+| [04. API hồ sơ](04-api-ho-so.md) | upload, sửa, duyệt, audit log | ✅ |
 | [05. Dữ liệu mẫu](05-du-lieu-mau.md) | sinh PDF giả và đáp án | [ ] |
 | [06. Trích xuất bằng LLM](06-trich-xuat.md) | gọi Claude, structured output | [ ] |
 | [07. Quy tắc bằng code](07-quy-tac.md) | hàm thuần, viết test trước | [ ] |

@@ -6,7 +6,7 @@ ClaimLens: AI-assisted review of hospital insurance claims. Personal project on 
 
 ## Current state (2026-12-29)
 
-Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. In lesson 04, claim upload, list, detail, file and `PATCH` routes exist; decisions do not. Extraction, rules, retrieval, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
+Lessons 00 to 02 cover setup and the API skeleton: `/health`, settings, the four tables, the first migration, policy seeding and Docker Compose. In lesson 04, claim upload, list, detail, file, `PATCH` and decision routes exist. Extraction, rules, retrieval, the agent and `web/` do not exist yet. Sections below also describe the target; check that a file exists before relying on it.
 
 The roadmap is `docs/plan/` (one lesson per file, in Vietnamese; progress table in its `README.md`, whose row order is the study order). The older private notes in `notes/` (`plan.md`, `fastapi.md`) are reference only; read only the relevant section. The first version of the code they build on was deleted, so everything is written from scratch. `CLAUDE.local.md` says how to work with the owner.
 
