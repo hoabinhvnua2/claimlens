@@ -82,6 +82,9 @@ function open(path: string) {
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 
+// Nút "Xác nhận" bỏ qua cú nhấp đến quá sớm, nên test phải chờ như người thật.
+const afterDoubleClickTime = () => new Promise((resolve) => setTimeout(resolve, 550));
+
 it("blocks approval while edited, then saves only the changed field", async () => {
   const { user } = open("/claims/1");
   const diagnosis = await screen.findByLabelText("Chẩn đoán");
@@ -114,6 +117,7 @@ it("sends a decision only after it is confirmed", async () => {
   await user.click(await screen.findByRole("button", { name: "Từ chối" }));
   expect(sent.some((r) => r.call.startsWith("POST"))).toBe(false);
 
+  await afterDoubleClickTime();
   await user.click(button("Xác nhận"));
 
   await vi.waitFor(() =>
@@ -122,6 +126,15 @@ it("sends a decision only after it is confirmed", async () => {
       note: null,
     }),
   );
+});
+
+it.each(["Duyệt", "Từ chối"])("does not decide on a double click on %s", async (name) => {
+  const { user } = open("/claims/1");
+  await user.click(await screen.findByRole("button", { name }));
+  await user.click(button("Xác nhận")); // cú nhấp thứ hai, đến ngay sau đó
+
+  expect(sent.some((r) => r.call.startsWith("POST"))).toBe(false);
+  expect(button("Xác nhận").disabled).toBe(false); // vẫn chờ xác nhận thật
 });
 
 it("does not treat another reviewer's correction as an edit", async () => {
@@ -145,6 +158,7 @@ it("shows the other reviewer's decision after a 409", async () => {
     decision: { actor: "binh", at: "2026-12-29T01:00:00Z", note: null },
   };
 
+  await afterDoubleClickTime();
   await user.click(button("Xác nhận"));
 
   await screen.findByText(/Đã duyệt bởi binh/);

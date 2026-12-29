@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { decideClaim } from "../api";
 import { dateTime, messageOf } from "../format";
 import { useClaimMutation } from "../queries";
 import type { Claim } from "../types";
 
 type Decision = "approved" | "rejected";
+
+// Nhấp đúp vào "Duyệt" hoặc "Từ chối": nút "Xác nhận" hiện ra ngay dưới con trỏ và nhận cú nhấp
+// thứ hai. 500 ms là thời gian nhấp đúp mặc định của Windows. Đổi chỗ nút không đủ, vì hai nút ban
+// đầu nằm cạnh nhau: tránh được nút này thì "Xác nhận" lại nằm đè lên nút kia.
+const DOUBLE_CLICK_MS = 500;
 
 interface Props {
   claim: Claim;
@@ -16,9 +21,20 @@ interface Props {
 export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
   // Quyết định không hoàn tác được, nên bấm một lần chỉ chọn, bấm xác nhận mới gửi.
   const [confirming, setConfirming] = useState<Decision | null>(null);
+  const askedAt = useRef(0); // lúc bước xác nhận hiện ra; không vẽ lên màn hình nên dùng ref
   const decide = useClaimMutation(claim.id, (decision: Decision) =>
     decideClaim(claim.id, decision, note),
   );
+
+  function ask(decision: Decision) {
+    askedAt.current = performance.now();
+    setConfirming(decision);
+  }
+
+  function confirm(decision: Decision) {
+    if (performance.now() - askedAt.current < DOUBLE_CLICK_MS) return;
+    decide.mutate(decision);
+  }
 
   if (claim.decision) {
     return (
@@ -58,7 +74,7 @@ export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
           <button
             className={confirming === "approved" ? "btn success" : "btn danger"}
             disabled={decide.isPending}
-            onClick={() => decide.mutate(confirming)}
+            onClick={() => confirm(confirming)}
           >
             Xác nhận
           </button>
@@ -68,14 +84,14 @@ export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
           <button
             className="btn danger"
             disabled={blocked}
-            onClick={() => setConfirming("rejected")}
+            onClick={() => ask("rejected")}
           >
             Từ chối
           </button>
           <button
             className="btn success"
             disabled={blocked}
-            onClick={() => setConfirming("approved")}
+            onClick={() => ask("approved")}
           >
             Duyệt
           </button>
