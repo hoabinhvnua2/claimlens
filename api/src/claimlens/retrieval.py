@@ -25,6 +25,7 @@ from sqlalchemy import delete
 from sqlmodel import Session, col, select
 
 from claimlens.embeddings import Embedder
+from claimlens.hybrid import keyword_rank, reciprocal_rank_fusion
 from claimlens.models import PolicyChunk
 
 # (?m): ^ và $ khớp đầu và cuối TỪNG DÒNG. Hai cặp ngoặc bắt số điều và tiêu đề.
@@ -43,7 +44,7 @@ class Hit:
     article: int
     title: str
     content: str
-    distance: float  # càng nhỏ càng gần
+    distance: float  # khoảng cách vector, càng nhỏ càng gần nghĩa; KHÔNG phải thứ tự kết quả
 
 
 def split_articles(text: str) -> list[Article]:
@@ -84,7 +85,10 @@ def index_policy(session: Session, embedder: Embedder, policy_id: str, text: str
 def search_policy(
     session: Session, embedder: Embedder, policy_id: str, query: str, k: int = 5
 ) -> list[Hit]:
-    """k đoạn gần nghĩa câu hỏi nhất, CHỈ trong hợp đồng policy_id."""
+    """k đoạn liên quan nhất, CHỈ trong hợp đồng policy_id: gộp tìm theo nghĩa và theo từ khóa.
+
+    Cách gộp và lý do chọn: hybrid.py và docs/ket-qua-retrieval.md.
+    """
     vector = embedder.embed([query], "query").vectors[0]
     # cosine_distance thành toán tử <=> của pgvector.
     distance = col(PolicyChunk.embedding).cosine_distance(vector)  # type: ignore[attr-defined]
@@ -93,10 +97,14 @@ def search_policy(
         # WHERE chạy trước khi xếp hạng: đoạn của hợp đồng khác không thể lọt vào.
         .where(PolicyChunk.policy_id == policy_id)
         .where(PolicyChunk.embedding_model == embedder.model)
-        .order_by(distance)
-        .limit(k)
+        .order_by(col(PolicyChunk.article))
     )
+    # Lấy mọi điều của MỘT hợp đồng (vài chục dòng) để xếp hạng hai cách rồi gộp.
+    rows = list(session.exec(statement))
+    by_meaning = sorted(range(len(rows)), key=lambda i: rows[i][1])  # khoảng cách nhỏ đứng trước
+    by_words = keyword_rank(session, query, [chunk.content for chunk, _ in rows])
+    best = reciprocal_rank_fusion([by_meaning, by_words])[:k]
     return [
         Hit(chunk.article, chunk.title, chunk.content, float(d))
-        for chunk, d in session.exec(statement)
+        for chunk, d in (rows[i] for i in best)
     ]

@@ -63,12 +63,18 @@ def test_indexing_twice_does_not_duplicate(policies: Session) -> None:
     assert len(policies.exec(select(PolicyChunk)).all()) == before == 36
 
 
-def test_search_stays_inside_the_policy_and_is_ordered(policies: Session) -> None:
+def test_search_stays_inside_the_policy(policies: Session) -> None:
     hits = search_policy(policies, FakeEmbedder(), "P-001", "Loại trừ thai sản sinh con", k=50)
 
     own = split_articles((POLICIES / "P-001.md").read_text(encoding="utf-8"))
     assert {hit.content for hit in hits} == {article.content for article in own}
-    assert [hit.distance for hit in hits] == sorted(hit.distance for hit in hits)
+
+
+def test_search_finds_words_typed_without_diacritics(policies: Session) -> None:
+    # Bản giả không coi "giuong" và "giường" là một từ, nên chỉ phần từ khóa tìm ra được.
+    hits = search_policy(policies, FakeEmbedder(), "P-001", "giuong dich vu", k=5)
+
+    assert 11 in [hit.article for hit in hits]
 
 
 def test_an_identical_text_is_the_closest(policies: Session) -> None:

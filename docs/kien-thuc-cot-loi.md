@@ -28,7 +28,7 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 | 3. Code kiểm tra | Đọc đúng mà cảnh báo sai hoặc thiếu | Test của quy tắc | Sửa `rules.py`, thêm test; **không** sửa prompt |
 | 4. Người duyệt | Sửa hay duyệt bị 409 | Trạng thái hồ sơ | Đúng thiết kế: đã quyết định thì không sửa được |
 | 5. Cắt và index | Tìm ra nội dung cũ, hoặc không ra gì | Đã index chưa, đúng model embedding chưa | Chạy lại `index_policies.py` |
-| 6. Tìm | Điều cần thiết không nằm trong k đoạn đầu | recall@k, danh sách câu trượt | Đổi cách cắt đoạn, tìm lai, rerank (bài 18) |
+| 6. Tìm | Điều cần thiết không nằm trong k đoạn đầu | recall@k, danh sách câu trượt | Đổi cách cắt đoạn; đã tìm lai, còn có thể thêm rerank |
 | 7. Trả lời | Đủ điều khoản mà vẫn kết luận sai (chưa làm) | Đọc những đoạn đã đưa cho model | Sửa prompt, bắt trích dẫn, đổi model (bài 19 đo) |
 
 ## 1. Trích xuất: Claude đọc hồ sơ
@@ -110,7 +110,19 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 - File: `retrieval_eval.py`, `docs/ket-qua-retrieval.md`.
 - Tự hỏi: recall@5 = 1,0 mà câu trả lời sai thì sửa ở đâu?
 
+## 8. Tìm lai và rerank
+
+- Hai cách tìm sai ở chỗ khác nhau: vector yếu với câu không dấu (recall@5 0,40), từ khóa yếu khi
+  người hỏi dùng chữ khác (0,68). Gộp lại được 0,97.
+- RRF gộp theo **thứ hạng**, nên không phải quy đổi hai thang điểm.
+- Rerank đọc câu hỏi và đoạn cùng lúc: đẩy điều đúng lên đầu (recall@1 0,60 thành 0,85), đổi lại
+  thêm một request mỗi câu.
+- Chọn cấu hình theo cách kết quả được dùng: đưa 5 đoạn thì nhìn recall@5, đưa 1 đoạn thì nhìn
+  recall@1.
+- File: `hybrid.py`, `rerank.py`, `scripts/evaluate_hybrid.py`.
+- Tự hỏi: vì sao không rerank luôn cả bộ điều khoản của mọi hợp đồng?
+
 ## Chưa làm
 
-Tìm lai và rerank (bài 18), giao diện (10), agent (11), RAG trong agent (19), eval agent (20),
+Giao diện (10), agent (11), RAG trong agent (19), eval agent (20),
 MCP (12), CI (13), memory (14), vận hành (21).

@@ -64,7 +64,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 - 🟡 16. Embedding và pgvector: đã index thật và thử tìm, **chờ bạn trả lời câu hỏi ôn**
 - 🟡 17. Đo retrieval: đã đo mốc đầu (`docs/ket-qua-retrieval.md`), **chờ bạn soát bộ câu hỏi**
-- ⬜ 18. Hybrid search và rerank
+- 🟡 18. Tìm lai và rerank: đã đo 5 cách, chọn hybrid, **chờ bạn trả lời câu hỏi ôn**
 
 ### Chặng 4. Giao diện và agent
 

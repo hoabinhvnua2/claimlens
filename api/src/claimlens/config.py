@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     voyage_api_key: SecretStr | None = None
     voyage_url: str = "https://ai.mongodb.com/v1/embeddings"
     voyage_model: str = "voyage-4-lite"  # rẻ nhất trong dòng voyage-4
+    voyage_rerank_url: str = "https://ai.mongodb.com/v1/rerank"
+    voyage_rerank_model: str = "rerank-3-lite"  # bản nhẹ, có hạn mức miễn phí
 
 
 @lru_cache
