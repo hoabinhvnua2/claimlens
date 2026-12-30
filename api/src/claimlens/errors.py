@@ -10,3 +10,7 @@
 
 class ClaimError(Exception):
     """Yêu cầu không làm được. Câu báo lỗi không được chứa dữ liệu cá nhân."""
+
+
+class StaleClaimError(ClaimError):
+    """Hồ sơ đổi trong lúc đang xử lý."""

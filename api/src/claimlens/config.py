@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     # Haiku rẻ nhất và đúng 18/18 trên samples/ (docs/ket-qua-eval.md). Đổi model thì đo lại.
     claude_model: str = "claude-haiku-5-5"
+    # Model của agent, tách riêng để đổi mà không ảnh hưởng trích xuất. Chưa được đo (bài 20).
+    agent_model: str = "claude-haiku-5-5"
     # Mức "cố gắng" suy nghĩ của model: càng cao càng tốn token và chậm hơn.
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
