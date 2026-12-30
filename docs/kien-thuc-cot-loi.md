@@ -238,6 +238,50 @@ bị từ chối vì ghi thừa `item_ids` và vì gửi quá 6 câu tìm; chưa
 - Người duyệt thấy số và tên Điều, chưa đọc được nội dung trên màn hình.
 - File: `tools.py`, `agent.py`, `retrieval.py`.
 
+## 12. Eval agent: đề xuất đúng đến đâu
+
+### Hai cách chấm
+
+| | Chấm bằng code | LLM judge |
+| --- | --- | --- |
+| Chấm gì | Kết luận, số tiền, dòng loại, Điều được trích | Lời giải thích viết bằng chữ |
+| Cần gì | Đáp án cho từng tình huống | Tiêu chí viết sẵn |
+| Kết quả | Luôn giống nhau, miễn phí | Có thể đổi giữa các lần, tốn tiền |
+| Tin được không | Tin được nếu đáp án đúng | Phải so với người chấm |
+
+### Cách dựng phép đo
+
+- 20 tình huống trong `samples/agent_cases.json`, **mỗi cái chạy 3 lần**: model không trả lời giống
+  nhau mỗi lần, đúng một lần chưa biết là chắc hay may.
+- Hồ sơ dựng thẳng từ đáp án trích xuất, để **đo riêng agent**. Sai ở đây không phải do đọc giấy.
+- Mỗi lần chạy nằm trong transaction rồi **rollback**: chạy code thật mà database dev không bị rác.
+- Ghi file sau mỗi lần, nên khi máy hết bộ nhớ vẫn chạy tiếp được phần còn thiếu.
+- Test kiểm đáp án soạn tay khớp phép tính tiền của code.
+
+### Đã đo (30/12/2026, Haiku)
+
+- Kết luận đúng **51/60**; đúng cả 3 lần: **15/20** tình huống.
+- Đề xuất duyệt sai: **0**. Sai thì luôn là "cần bổ sung".
+- Số tiền 42/42, dòng loại 57/57, Điều trích 18/18. Chỉ 4 tình huống có dòng phải loại nên con số
+  dòng loại **dễ đạt**.
+- Khoảng 0,0032 USD mỗi lần chạy.
+
+### Judge
+
+- Người chấm tay **trước khi** xem điểm judge, nếu không dễ bị dẫn theo.
+- Lần đầu judge chỉ cho đạt `accurate` 2/20 vì **không được đưa số liệu hợp đồng**: nó tưởng các con
+  số đúng là bịa. Đưa đủ thì 18/20. **Judge phải thấy đúng những gì agent đã thấy.**
+- Sau khi sửa, khớp chấm tay: `accurate` 9/10, `grounded` 8/10, `useful` 7/10.
+- Judge bắt được lỗi người chấm bỏ qua: agent nêu mã dòng nội bộ, và gợi ý khoản gây tê có thể được
+  trả dù ca sinh bị loại trừ.
+
+### Bài học về đáp án
+
+- Đáp án phải quyết được từ dữ liệu đang có. Hợp đồng không ghi giá giường tiêu chuẩn thì "duyệt"
+  hay "hỏi thêm" về tiền giường đều có lý.
+- Thiếu ngày hiệu lực thì không ai chấm được thời gian chờ, nên phải thêm vào dữ liệu trước khi đo.
+- File: `agent_eval.py`, `judge.py`, `docs/ket-qua-agent.md`.
+
 ## Hỏi đáp ôn tập
 
 Thử tự trả lời trước khi đọc đáp án. Thứ tự theo lộ trình học. Bài 15 chưa làm nên chưa có ở đây.
@@ -440,6 +484,30 @@ thì từ chối và gửi lỗi cho model. Xem mục 11.
 Database chỉ có 3 khoản cho P-001 trong khi văn bản có 6 Điều loại trừ. Hai nguồn lệch nhau thì model
 dễ tin danh sách ngắn và bỏ qua phần còn lại. Một nguồn duy nhất, khoản nào cũng gắn số Điều.
 
+### Bài 20. Đánh giá agent
+
+**Việc gì chấm bằng code được thì vì sao không nên giao cho judge?**
+Code cho cùng một kết quả mỗi lần, miễn phí, chạy tức thì và không dễ dãi. Judge tốn tiền, chậm, có
+thể đổi ý giữa hai lần và tự nó cũng phải được kiểm. So số tiền 7.880.000 với 7.880.000 thì không có
+gì cần phán đoán. Chỉ giao cho judge phần không viết được thành luật.
+
+**Đúng 4/5 lần có chấp nhận được không, với bài toán bồi thường?**
+Tùy lần sai sai theo hướng nào và có ai chặn không.
+
+| Kiểu sai | Hậu quả | Mức chấp nhận |
+| --- | --- | --- |
+| Đòi bổ sung cho hồ sơ đáng duyệt | Người duyệt mất thêm thời gian, khách chờ lâu | Chấp nhận được ở mức nào đó |
+| Đề xuất duyệt hồ sơ đáng từ chối | Chi sai tiền nếu người duyệt tin theo | Gần như không chấp nhận |
+| Số tiền tính sai | Chi sai | Không chấp nhận, vì code tính được cho đúng |
+
+Vì agent chỉ đề xuất và người quyết định, tỷ lệ 4/5 có thể dùng được nếu các lần sai đều về phía thận
+trọng. Một tình huống sai cả 3 lần (`thoi_gian_cho`) là lỗi có hệ thống, phải sửa; sai 1 trên 3 lần
+(`hoso_08`) là dao động. Với 3 lần chạy thì chưa đo được tỷ lệ 4/5 hay 99/100.
+
+**Vì sao phải chấm tay trước khi tin judge?**
+Judge cũng là model và cũng sai. Lần đầu nó cho `accurate` 2/20 do thiếu dữ liệu; chỉ vì có 10
+trường hợp chấm tay mà lỗi lộ ra.
+
 ## Chưa làm
 
-Eval agent (20), MCP (12), CI (13), memory (14), vận hành (21).
+MCP (12), CI (13), memory (14), vận hành (21).
