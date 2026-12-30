@@ -84,7 +84,12 @@ SUBMIT = tool_schema(
             "type": "object",
             "properties": {
                 "article": {"type": "integer", "description": "số Điều"},
-                "item_ids": {"type": "array", "items": {"type": "integer"}},
+                "item_ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "id các dòng BỊ LOẠI TRỪ theo Điều này; "
+                    "[] nếu Điều này không loại dòng nào (ví dụ quyền lợi, định nghĩa)",
+                },
             },
             "required": ["article", "item_ids"],
             "additionalProperties": False,
