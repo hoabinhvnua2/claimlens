@@ -75,7 +75,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 ### Chặng 5. Hoàn thiện
 
-- ⬜ 12. MCP server
+- 🟡 12. MCP server: đã thử trong Claude Desktop, hai câu hỏi trả đúng, **chờ bạn trả lời câu hỏi ôn**
 - ⬜ 13. CI và phát hành
 - ⬜ 21. Vận hành
 - ⬜ 14. Memory

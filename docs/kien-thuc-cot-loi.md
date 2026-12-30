@@ -282,6 +282,34 @@ bị từ chối vì ghi thừa `item_ids` và vì gửi quá 6 câu tìm; chưa
 - Thiếu ngày hiệu lực thì không ai chấm được thời gian chờ, nên phải thêm vào dữ liệu trước khi đo.
 - File: `agent_eval.py`, `judge.py`, `docs/ket-qua-agent.md`.
 
+## 13. MCP server: cho ứng dụng AI khác dùng tool của mình
+
+- **MCP** là chuẩn chung để một ứng dụng AI gọi tool của chương trình khác. Gần giống REST API có
+  sẵn phần tự mô tả; client là Claude Desktop thay vì React.
+- **Transport stdio:** Claude Desktop chạy server như tiến trình con, gửi request qua stdin, đọc trả
+  lời qua stdout. Vì vậy **không được `print()`**; log đi ra stderr.
+- 4 tool, đều chỉ đọc: `list_claims`, `get_claim`, `get_policy`, `search_policy`. `mcp_server.py`
+  không có logic riêng, chỉ gọi lại `tools.py`.
+- **Lỗi:** SDK chỉ cho client thấy nội dung của `ToolError`. Decorator `safe` đổi `ClaimError` thành
+  `ToolError`; lỗi bất ngờ chỉ ghi loại lỗi và trả câu chung, giống `ExceptionFilter` của NestJS.
+- **Docstring** của mỗi hàm là thứ model đọc để chọn tool.
+- **Test** dùng client của SDK nối thẳng vào server trong cùng tiến trình: không mạng, không chạy
+  tiến trình con. Client là async nên gọi qua `asyncio.run(...)`.
+- **Giới hạn:** không xác thực, ai dùng Claude Desktop trên máy này đọc được mọi hồ sơ. Tên đã che,
+  chẩn đoán thì không. `read_only_hint` chỉ là gợi ý; điều bảo đảm là code không ghi gì.
+
+### Khai báo và gỡ lỗi trên Windows
+
+- Bản Claude Desktop trên máy này đọc cấu hình ở
+  `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`, không phải
+  `%APPDATA%\Claude`.
+- Sửa xong phải thoát hẳn app (khay hệ thống, Quit) rồi mở lại.
+- Không thấy mục Developer trong Settings vẫn kiểm được: xem
+  `%LOCALAPPDATA%\Claude\logs\mcp-server-claimlens.log`.
+- Đã thử trong Claude Desktop (30/12/2026): liệt kê hồ sơ chờ duyệt ra dữ liệu thật, hỏi hồ sơ số 99
+  nhận "Không có hồ sơ số 99". Lần khởi động đầu server mất khoảng 20 giây mới trả lời.
+- File: `mcp_server.py`, `tools.py`, `tests/test_mcp.py`.
+
 ## Hỏi đáp ôn tập
 
 Thử tự trả lời trước khi đọc đáp án. Thứ tự theo lộ trình học. Bài 15 chưa làm nên chưa có ở đây.
@@ -508,6 +536,22 @@ trọng. Một tình huống sai cả 3 lần (`thoi_gian_cho`) là lỗi có h�
 Judge cũng là model và cũng sai. Lần đầu nó cho `accurate` 2/20 do thiếu dữ liệu; chỉ vì có 10
 trường hợp chấm tay mà lỗi lộ ra.
 
+### Bài 12. MCP server
+
+**MCP khác tool use ở bài 11 thế nào?**
+
+| | Tool use (bài 11) | MCP (bài 12) |
+| --- | --- | --- |
+| Là gì | Tính năng của API Claude: model xin gọi hàm | Chuẩn kết nối giữa ứng dụng AI và chương trình cung cấp tool |
+| Ai viết vòng lặp | Code của ta (`agent.py`) | Ứng dụng client (Claude Desktop) |
+| Khai báo tool | Gửi kèm mỗi lần gọi API | Server tự công bố, client hỏi `tools/list` |
+| Chạy ở đâu | Trong tiến trình của API | Tiến trình riêng, nói chuyện qua stdio hoặc HTTP |
+| Guardrail | `check_proposal` chặn được đề xuất | Không kiểm được câu trả lời của client, chỉ kiểm được tool làm gì |
+| Phạm vi hồ sơ | Code gắn một hồ sơ, model không chọn | Người hỏi chọn hồ sơ nào cũng được |
+
+**Tóm lại:** tool use là cách model gọi hàm; MCP là cách đóng gói hàm để ứng dụng khác cắm vào dùng.
+Bên dưới, client MCP vẫn dùng tool use để gọi.
+
 ## Chưa làm
 
-MCP (12), CI (13), memory (14), vận hành (21).
+CI (13), memory (14), vận hành (21).
