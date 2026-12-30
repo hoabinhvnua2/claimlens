@@ -1,0 +1,68 @@
+# KHÁI NIỆM: CI với GitHub Actions
+# - Là gì: GitHub dựng một máy Linux trống, lấy code về rồi chạy các lệnh kiểm tra mỗi khi có push
+#   vào main hoặc có pull request.
+# - Mạnh: bắt lỗi "máy tôi chạy được" (quên commit file, lệ thuộc .env, khác Windows và Linux).
+#   Yếu: sửa file này phải push mới biết đúng hay sai.
+# - Khi nào dùng: đã có test, và code chạy trên hơn một máy.
+# - Vì sao ở đây: repo công khai, ai cũng thấy test có qua không. Cách khác: git hook trên máy mình,
+#   dễ bỏ qua và người khác không thấy.
+#
+# Không cần secret nào: test dùng client giả và bị chặn gọi ra mạng.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Chỉ cho đọc code; workflow này không ghi gì vào repo.
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    # services: container chạy kèm job, giống một service trong docker compose.
+    services:
+      db:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_PASSWORD: ci  # database tạm, biến mất khi job xong
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:ci@127.0.0.1:5432/claimlens_test
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # --locked: uv.lock cũ so với pyproject.toml thì báo lỗi. Python lấy theo .python-version.
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
