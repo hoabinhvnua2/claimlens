@@ -1,4 +1,4 @@
-"""Các hàm tra cứu và tính tiền cho agent (bài 12: MCP server dùng lại).
+"""Các hàm tra cứu và tính tiền, dùng chung cho agent và mcp_server.py.
 
 Không có hàm nào ở đây sửa dữ liệu, duyệt hồ sơ hay chi tiền.
 """
@@ -29,12 +29,12 @@ from typing import Any
 
 from anthropic.types.beta import BetaToolParam
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlmodel import Session
+from sqlmodel import Session, col, func, select
 
 from claimlens.embeddings import Embedder
 from claimlens.errors import ClaimError
 from claimlens.masking import mask_name, mask_name_in_text
-from claimlens.models import Claim, Policy
+from claimlens.models import Claim, ClaimStatus, Policy
 from claimlens.retrieval import search_policy_many
 
 
@@ -43,6 +43,31 @@ def find_claim(session: Session, claim_id: int) -> Claim:
     if claim is None:
         raise ClaimError(f"Không có hồ sơ số {claim_id}")
     return claim
+
+
+def list_claims(
+    session: Session, status: ClaimStatus = ClaimStatus.NEEDS_REVIEW, limit: int = 20
+) -> dict[str, Any]:
+    """Danh sách tóm tắt theo trạng thái, mới nhất trước. total là tổng số, kể cả phần bị cắt."""
+    where = Claim.status == status
+    total = session.exec(select(func.count()).select_from(Claim).where(where)).one()
+    statement = select(Claim).where(where).order_by(col(Claim.id).desc()).limit(limit)
+    return {
+        "total": total,
+        "claims": [
+            {
+                "id": claim.id,
+                "status": claim.status.value,
+                "policy_id": claim.policy_id,
+                "patient": mask_name(claim.patient_name),
+                "diagnosis": claim.diagnosis
+                and mask_name_in_text(claim.diagnosis, claim.patient_name),
+                "total_vnd": claim.total_vnd,
+                "warning_count": len(claim.warnings),
+            }
+            for claim in session.exec(statement)
+        ],
+    }
 
 
 def get_claim(session: Session, claim_id: int) -> dict[str, Any]:
@@ -98,7 +123,12 @@ def search_clauses(
     session: Session, embedder: Embedder, claim_id: int, queries: list[str]
 ) -> dict[str, Any]:
     """Tìm điều khoản trong hợp đồng CỦA HỒ SƠ; model chỉ chọn câu tìm, không chọn hợp đồng."""
-    policy_id = policy_id_of(session, claim_id)
+    return search_clauses_of_policy(session, embedder, policy_id_of(session, claim_id), queries)
+
+
+def search_clauses_of_policy(
+    session: Session, embedder: Embedder, policy_id: str, queries: list[str]
+) -> dict[str, Any]:
     hits = search_policy_many(session, embedder, policy_id, queries)
     if not hits:
         raise ClaimError(f"Hợp đồng {policy_id} chưa có điều khoản để tìm")
