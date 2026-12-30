@@ -17,7 +17,12 @@ const FIELDS: { name: keyof Draft; label: string; type?: string; wide?: boolean 
   { name: "total_vnd", label: "Tổng chi phí ghi trên giấy (đ)", wide: true },
 ];
 
-export function ClaimEditor({ claim }: { claim: Claim }) {
+interface Props {
+  claim: Claim;
+  onRefused: () => void;
+}
+
+export function ClaimEditor({ claim, onRefused }: Props) {
   const [draft, setDraft] = useState(() => toDraft(claim));
   // Bản hồ sơ mà draft đang dựa vào. Cache có thể đưa bản cũ trước, bản mới về sau.
   const [base, setBase] = useState(claim);
@@ -32,7 +37,11 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
   }
   // Ghi chú nằm ở đây (không ở DecisionPanel) để rời trang cũng được cảnh báo.
   const [note, setNote] = useState("");
-  const save = useClaimMutation(claim.id, (patch: ClaimPatch) => patchClaim(claim, patch));
+  const save = useClaimMutation(
+    claim.id,
+    (patch: ClaimPatch) => patchClaim(claim, patch),
+    onRefused,
+  );
 
   // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
   const editable = claim.status === "needs_review" || claim.status === "failed";
@@ -60,6 +69,7 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
       note={note}
       onNoteChange={setNote}
       blocked={dirty || save.isPending}
+      onRefused={onRefused}
     />
   );
 

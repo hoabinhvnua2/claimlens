@@ -206,6 +206,23 @@ it("shows the other reviewer's decision after a 409", async () => {
 
   await screen.findByText(/Đã duyệt bởi binh/);
   expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/không được ghi nhận/);
+});
+
+it("says a save was not recorded when the claim was decided meanwhile", async () => {
+  const { user } = open("/claims/1");
+  await user.type(await screen.findByLabelText("Chẩn đoán"), " nặng");
+  stored = {
+    ...claim,
+    status: "approved",
+    version: 2,
+    decision: { actor: "binh", at: "2026-12-30T01:00:00Z", note: null },
+  };
+
+  await user.click(button("Lưu thay đổi"));
+
+  await screen.findByText(/Đã duyệt bởi binh/);
+  expect(screen.getByRole("alert").textContent).toMatch(/không được ghi nhận/);
 });
 
 it("asks before leaving with unsaved changes", async () => {

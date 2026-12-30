@@ -51,7 +51,11 @@ export const useClaimFile = (id: number) =>
   useQuery({ queryKey: ["file", id], queryFn: () => getFile(id), staleTime: Infinity });
 
 /** Dùng cho sửa và duyệt: server trả hồ sơ mới, ghi thẳng vào cache và làm mới danh sách. */
-export function useClaimMutation<Input>(id: number, action: (input: Input) => Promise<Claim>) {
+export function useClaimMutation<Input>(
+  id: number,
+  action: (input: Input) => Promise<Claim>,
+  onRefused: () => void, // gọi khi server từ chối vì hồ sơ đã đổi (409)
+) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: action,
@@ -62,6 +66,7 @@ export function useClaimMutation<Input>(id: number, action: (input: Input) => Pr
     onError: (error) => {
       // 409: người khác vừa sửa hoặc đã quyết định. Tải lại để thấy hồ sơ thật.
       if (error instanceof ApiError && error.status === 409) {
+        onRefused();
         client.invalidateQueries({ queryKey: ["claim", id] });
         client.invalidateQueries({ queryKey: ["claims"] });
       }

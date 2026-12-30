@@ -16,14 +16,17 @@ interface Props {
   note: string;
   onNoteChange: (note: string) => void;
   blocked: boolean;
+  onRefused: () => void;
 }
 
-export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
+export function DecisionPanel({ claim, note, onNoteChange, blocked, onRefused }: Props) {
   // Quyết định không hoàn tác được, nên bấm một lần chỉ chọn, bấm xác nhận mới gửi.
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const askedAt = useRef(0); // lúc bước xác nhận hiện ra; không vẽ lên màn hình nên dùng ref
-  const decide = useClaimMutation(claim.id, (decision: Decision) =>
-    decideClaim(claim, decision, note),
+  const decide = useClaimMutation(
+    claim.id,
+    (decision: Decision) => decideClaim(claim, decision, note),
+    onRefused,
   );
 
   function ask(decision: Decision) {
