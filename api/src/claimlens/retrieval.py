@@ -89,21 +89,42 @@ def search_policy(
 
     Cách gộp và lý do chọn: hybrid.py và docs/ket-qua-retrieval.md.
     """
-    vector = embedder.embed([query], "query").vectors[0]
+    return search_policy_many(session, embedder, policy_id, [query], k)
+
+
+def search_policy_many(
+    session: Session, embedder: Embedder, policy_id: str, queries: list[str], k: int = 5
+) -> list[Hit]:
+    """Như search_policy cho nhiều câu, nhưng chỉ tốn MỘT request embed.
+
+    Mỗi câu lấy k đoạn; đoạn trùng giữa các câu chỉ xuất hiện một lần.
+    """
+    vectors = embedder.embed(queries, "query").vectors
+    found: dict[int, Hit] = {}  # số điều -> đoạn; dict giữ thứ tự thêm vào
+    for query, vector in zip(queries, vectors, strict=True):
+        for hit in rank_chunks(session, embedder.model, policy_id, query, vector)[:k]:
+            found.setdefault(hit.article, hit)  # đã có thì giữ bản đầu
+    return list(found.values())
+
+
+def rank_chunks(
+    session: Session, model: str, policy_id: str, query: str, vector: list[float]
+) -> list[Hit]:
+    """Xếp hạng mọi đoạn của một hợp đồng cho một câu đã embed."""
     # cosine_distance thành toán tử <=> của pgvector.
     distance = col(PolicyChunk.embedding).cosine_distance(vector)  # type: ignore[attr-defined]
     statement = (
         select(PolicyChunk, distance.label("distance"))
         # WHERE chạy trước khi xếp hạng: đoạn của hợp đồng khác không thể lọt vào.
         .where(PolicyChunk.policy_id == policy_id)
-        .where(PolicyChunk.embedding_model == embedder.model)
+        .where(PolicyChunk.embedding_model == model)
         .order_by(col(PolicyChunk.article))
     )
     # Lấy mọi điều của MỘT hợp đồng (vài chục dòng) để xếp hạng hai cách rồi gộp.
     rows = list(session.exec(statement))
     by_meaning = sorted(range(len(rows)), key=lambda i: rows[i][1])  # khoảng cách nhỏ đứng trước
     by_words = keyword_rank(session, query, [chunk.content for chunk, _ in rows])
-    best = reciprocal_rank_fusion([by_meaning, by_words])[:k]
+    best = reciprocal_rank_fusion([by_meaning, by_words])
     return [
         Hit(chunk.article, chunk.title, chunk.content, float(d))
         for chunk, d in (rows[i] for i in best)

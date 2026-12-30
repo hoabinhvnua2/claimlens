@@ -13,6 +13,13 @@ Không có hàm nào ở đây sửa dữ liệu, duyệt hồ sơ hay chi tiề
 # - Vì sao ở đây: đối chiếu khoản loại trừ cần phán đoán (model), tính tiền phải chính xác (code).
 #   Cách khác: một lần gọi với structured output như extraction.py, rẻ và đơn giản hơn.
 #
+# KHÁI NIỆM: grounding và agentic retrieval (search_policy)
+# - Là gì: grounding là chỉ cho model kết luận từ đoạn văn đã đưa cho nó, không dựa vào trí nhớ.
+#   Agentic retrieval là model tự quyết tìm gì và tìm mấy lần (tìm kiểu thường: code tìm một lần).
+# - Mạnh: bớt bịa, thiếu thì tìm tiếp. Yếu: tìm sót thì kết luận thiếu; mỗi lần chạy mỗi khác.
+# - Khi nào dùng: không biết trước cần những đoạn nào.
+# - Vì sao ở đây: mỗi hồ sơ có khoản chi khác nhau. Cách khác: nhét cả hợp đồng vào prompt.
+#
 # KHÁI NIỆM: JSON Schema và strict
 # - Là gì: JSON Schema mô tả hình dạng của một object JSON. strict=True yêu cầu API ép tham số
 #   model sinh ra đúng schema đó.
@@ -21,12 +28,14 @@ Không có hàm nào ở đây sửa dữ liệu, duyệt hồ sơ hay chi tiề
 from typing import Any
 
 from anthropic.types.beta import BetaToolParam
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlmodel import Session
 
+from claimlens.embeddings import Embedder
 from claimlens.errors import ClaimError
 from claimlens.masking import mask_name, mask_name_in_text
 from claimlens.models import Claim, Policy
+from claimlens.retrieval import search_policy_many
 
 
 def find_claim(session: Session, claim_id: int) -> Claim:
@@ -68,7 +77,24 @@ def get_policy(session: Session, policy_id: str) -> dict[str, Any]:
     policy = session.get(Policy, policy_id)
     if policy is None:
         raise ClaimError(f"Không có hợp đồng {policy_id}")
-    return policy.model_dump()
+    # Bỏ danh sách loại trừ ngắn trong database: nó thiếu so với văn bản hợp đồng. Loại trừ chỉ
+    # lấy từ search_policy, để khoản nào cũng gắn với một số Điều.
+    return policy.model_dump(exclude={"exclusions"})
+
+
+def search_clauses(
+    session: Session, embedder: Embedder, claim_id: int, queries: list[str]
+) -> dict[str, Any]:
+    """Tìm điều khoản trong hợp đồng CỦA HỒ SƠ; model chỉ chọn câu tìm, không chọn hợp đồng."""
+    policy_id = policy_id_of(session, claim_id)
+    hits = search_policy_many(session, embedder, policy_id, queries)
+    if not hits:
+        raise ClaimError(f"Hợp đồng {policy_id} chưa có điều khoản để tìm")
+    return {
+        "articles": [
+            {"article": hit.article, "title": hit.title, "content": hit.content} for hit in hits
+        ]
+    }
 
 
 def policy_id_of(session: Session, claim_id: int) -> str:
@@ -126,6 +152,13 @@ class PayoutArgs(BaseModel):
     excluded_item_ids: list[int]
 
 
+class SearchArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Schema strict không diễn đạt được "tối đa 6", nên giới hạn nằm ở đây.
+    queries: list[str] = Field(min_length=1, max_length=6)
+
+
 def tool_schema(name: str, description: str, **properties: Any) -> BetaToolParam:
     # **properties: gom mọi tham số đặt tên còn lại thành một dict, giống ...rest của TypeScript.
     return {
@@ -150,7 +183,16 @@ TOOLS = [
     ),
     tool_schema(
         "get_policy",
-        "Lấy mức khấu trừ, tỷ lệ chi trả, hạn mức và các khoản loại trừ của hợp đồng của hồ sơ.",
+        "Lấy mức khấu trừ, tỷ lệ chi trả và hạn mức của hợp đồng của hồ sơ.",
+    ),
+    tool_schema(
+        "search_policy",
+        "Tìm điều khoản (quyền lợi, loại trừ, ngoại lệ, định nghĩa) trong hợp đồng của hồ sơ.",
+        queries={
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "1 đến 6 câu tìm ngắn bằng tiếng Việt có dấu; gộp mọi ý vào một lần gọi",
+        },
     ),
     tool_schema(
         "calculate_payout",
@@ -165,7 +207,7 @@ TOOLS = [
 
 
 def run_tool(
-    session: Session, claim_id: int, name: str, arguments: dict[str, Any]
+    session: Session, embedder: Embedder, claim_id: int, name: str, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """Chạy tool model yêu cầu, chỉ trên hồ sơ claim_id. Sai tên hoặc tham số thì ClaimError."""
     try:
@@ -175,6 +217,9 @@ def run_tool(
         if name == "get_policy":
             NoArgs.model_validate(arguments)
             return get_policy(session, policy_id_of(session, claim_id))
+        if name == "search_policy":
+            search = SearchArgs.model_validate(arguments)
+            return search_clauses(session, embedder, claim_id, search.queries)
         if name == "calculate_payout":
             args = PayoutArgs.model_validate(arguments)
             return calculate_payout(session, claim_id, args.excluded_item_ids)

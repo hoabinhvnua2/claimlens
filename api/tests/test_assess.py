@@ -8,24 +8,28 @@ import pytest
 from anthropic import APIConnectionError
 from fastapi.testclient import TestClient
 from sqlmodel import Session
-from test_agent import ScriptedAI, payout, submit
-from test_tools import HOSO_01, add_claim, add_policy
+from test_agent import SEARCH, ScriptedAI, payout, submit
+from test_retrieval import FakeEmbedder
+from test_tools import HOSO_01, add_claim, add_clauses, add_policy, ids_of
 
 from claimlens.ai import get_ai
+from claimlens.embeddings import get_embedder
 from claimlens.main import app
-from claimlens.models import Claim, ClaimStatus
+from claimlens.models import AuditLog, Claim, ClaimStatus
 
 
 def use(ai: ScriptedAI) -> None:
     app.dependency_overrides[get_ai] = lambda: ai  # fixture client dọn lại sau test
+    app.dependency_overrides[get_embedder] = FakeEmbedder
 
 
 def approving() -> ScriptedAI:
-    return ScriptedAI([payout()], [submit("approve", "Đề xuất cho Lê Minh Khang")])
+    return ScriptedAI([SEARCH], [payout()], [submit("approve", "Đề xuất cho Lê Minh Khang")])
 
 
 def ready_claim(session: Session, **changes: Any) -> Claim:
     add_policy(session)
+    add_clauses(session)
     return add_claim(session, HOSO_01, **changes)
 
 
@@ -40,7 +44,7 @@ def test_assess_returns_and_keeps_the_proposal(client: TestClient, session: Sess
     assert proposal["recommendation"] == "approve"
     assert proposal["payout_vnd"] == 7_880_000
     assert proposal["outdated"] is False
-    assert proposal["steps"][0] == {"tool": "calculate_payout", "ok": True}
+    assert proposal["steps"][0] == {"tool": "search_policy", "ok": True}
     assert "Khang" not in response.text
     assert response.json()["status"] == "needs_review"  # agent không quyết định
     assert client.get(f"/claims/{claim.id}").json()["proposal"] == proposal
@@ -88,6 +92,22 @@ def test_network_failure_is_a_502_with_a_message(client: TestClient, session: Se
     assert response.json()["detail"] == "Dịch vụ AI không phản hồi, hãy thử lại"
 
 
+def test_search_service_failure_is_a_502(client: TestClient, session: Session) -> None:
+    claim = ready_claim(session)
+    use(ScriptedAI([("search_policy", {"queries": ["suất ăn"]})]))
+
+    class RateLimited(FakeEmbedder):
+        def embed(self, texts, input_type):  # type: ignore[no-untyped-def]
+            raise httpx.ConnectError("không nối được")
+
+    app.dependency_overrides[get_embedder] = RateLimited
+
+    response = client.post(f"/claims/{claim.id}/assess")
+
+    assert response.status_code == 502
+    assert "tìm điều khoản" in response.json()["detail"]
+
+
 def test_agent_that_never_finishes_is_a_502(client: TestClient, session: Session) -> None:
     claim = ready_claim(session)
     use(ScriptedAI([("get_claim", {})]))
@@ -116,3 +136,32 @@ def test_assess_needs_a_key(client: TestClient, session: Session) -> None:
     response = client.post(f"/claims/{claim.id}/assess", headers={"x-api-key": "sai"})
 
     assert response.status_code == 401
+
+
+def test_cited_clauses_are_returned_and_old_proposals_still_load(
+    client: TestClient, session: Session
+) -> None:
+    claim = ready_claim(session)
+    bed = ids_of(claim)[1]
+    use(ScriptedAI([SEARCH], [payout(bed)], [submit("approve", cite={2: [bed]})]))
+
+    proposal = client.post(f"/claims/{claim.id}/assess").json()["proposal"]
+
+    assert proposal["excluded"][0]["articles"] == [2]
+    assert proposal["clauses"] == [{"article": 2, "title": "Loại trừ suất ăn"}]
+
+    # Đề xuất ghi trước bài 19 không có clauses và articles.
+    old = {
+        "recommendation": "reject",
+        "reason": "Cũ",
+        "payout_vnd": 0,
+        "excluded": [{"description": "Suất ăn", "amount_vnd": 1}],
+        "steps": [],
+        "version": 1,
+    }
+    session.add(AuditLog(claim_id=claim.id, action="ai_proposal", actor="agent", changes=old))
+    session.commit()
+
+    loaded = client.get(f"/claims/{claim.id}").json()["proposal"]
+    assert loaded["clauses"] == []
+    assert loaded["excluded"][0]["articles"] == []

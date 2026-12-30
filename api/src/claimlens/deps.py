@@ -20,7 +20,9 @@ from sqlmodel import Session
 from claimlens.ai import get_ai
 from claimlens.config import Settings, get_settings
 from claimlens.db import get_session
+from claimlens.embeddings import Embedder, get_embedder
 
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 AIDep = Annotated[Anthropic, Depends(get_ai)]
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]

@@ -28,7 +28,8 @@ export interface Proposal {
   recommendation: "approve" | "reject" | "needs_more_info";
   reason: string;
   payout_vnd: number | null;
-  excluded: { description: string; amount_vnd: number }[];
+  excluded: { description: string; amount_vnd: number; articles: number[] }[];
+  clauses: { article: number; title: string }[]; // mọi Điều AI đã trích
   steps: { tool: string; ok: boolean }[];
   at: string;
   outdated: boolean; // hồ sơ đã sửa sau khi AI đánh giá

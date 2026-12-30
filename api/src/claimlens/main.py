@@ -7,6 +7,7 @@
 
 import logging
 
+import httpx
 from anthropic import APIError
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -32,6 +33,15 @@ async def ai_error_handler(request: Request, error: APIError) -> JSONResponse:
     logger.error("Claude API lỗi: %s", type(error).__name__)  # chỉ ghi loại lỗi
     return JSONResponse(
         status_code=502, content={"detail": "Dịch vụ AI không phản hồi, hãy thử lại"}
+    )
+
+
+# Voyage được gọi bằng httpx thuần (embeddings.py): mất mạng hay 429 đều là lỗi con của HTTPError.
+@app.exception_handler(httpx.HTTPError)
+async def search_error_handler(request: Request, error: httpx.HTTPError) -> JSONResponse:
+    logger.error("Tìm điều khoản lỗi: %s", type(error).__name__)
+    return JSONResponse(
+        status_code=502, content={"detail": "Dịch vụ tìm điều khoản không phản hồi, hãy thử lại"}
     )
 
 

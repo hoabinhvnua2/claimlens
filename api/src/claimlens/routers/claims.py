@@ -44,7 +44,7 @@ from sqlmodel import col, func, select
 
 from claimlens.agent import assess_claim
 from claimlens.auth import ReviewerDep, require_reviewer
-from claimlens.deps import AIDep, SessionDep, SettingsDep
+from claimlens.deps import AIDep, EmbedderDep, SessionDep, SettingsDep
 from claimlens.errors import ClaimError, StaleClaimError
 from claimlens.extraction import process_claim
 from claimlens.masking import mask_name, mask_name_in_text
@@ -273,7 +273,9 @@ def as_text(value: object) -> str | None:
 # Route thường (def, không async): FastAPI chạy nó ở một thread riêng, nên chờ Claude vài giây
 # không làm các request khác đứng lại.
 @router.post("/{claim_id}/assess", response_model=ClaimDetail)
-def assess(claim_id: int, session: SessionDep, settings: SettingsDep, ai: AIDep):
+def assess(
+    claim_id: int, session: SessionDep, settings: SettingsDep, ai: AIDep, embedder: EmbedderDep
+):
     """Chạy agent và ghi đề xuất. Không đổi trạng thái hay dữ liệu của hồ sơ."""
     claim = session.get(Claim, claim_id)
     if claim is None:
@@ -281,7 +283,7 @@ def assess(claim_id: int, session: SessionDep, settings: SettingsDep, ai: AIDep)
     if claim.status != ClaimStatus.NEEDS_REVIEW:
         raise HTTPException(409, "Hồ sơ không ở trạng thái chờ duyệt")
     try:
-        assess_claim(session, ai, settings, claim_id)
+        assess_claim(session, ai, embedder, settings, claim_id)
     except StaleClaimError as error:  # bắt lớp con trước lớp cha
         raise HTTPException(409, str(error)) from None
     except ClaimError as error:  # agent không đi tới được đề xuất

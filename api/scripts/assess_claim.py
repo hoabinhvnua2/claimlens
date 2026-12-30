@@ -17,6 +17,7 @@ from claimlens.agent import assess_claim
 from claimlens.ai import get_ai
 from claimlens.config import get_settings
 from claimlens.db import engine
+from claimlens.embeddings import get_embedder
 from claimlens.errors import ClaimError
 from claimlens.evaluation import PRICES
 
@@ -51,7 +52,9 @@ def main() -> None:
     start = time.perf_counter()
     with Session(engine) as session:
         try:
-            result = assess_claim(session, get_ai(), settings, args.claim_id, trace=show)
+            result = assess_claim(
+                session, get_ai(), get_embedder(), settings, args.claim_id, trace=show
+            )
         except ClaimError as error:
             print(f"Lỗi: {error}")
             return

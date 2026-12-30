@@ -245,6 +245,7 @@ const proposal: Claim["proposal"] = {
   reason: "Không có khoản loại trừ",
   payout_vnd: 7_880_000,
   excluded: [],
+  clauses: [],
   steps: [{ tool: "calculate_payout", ok: true }],
   at: "2026-12-30T01:00:00Z",
   outdated: false,
@@ -262,6 +263,25 @@ it("asks the AI for a proposal and shows it without deciding", async () => {
   expect(sent.filter((r) => r.call.startsWith("POST")).map((r) => r.call)).toEqual([
     "POST /api/claims/1/assess",
   ]);
+});
+
+it("shows which clause each excluded line comes from", async () => {
+  stored = {
+    ...claim,
+    proposal: {
+      ...proposal,
+      excluded: [{ description: "Suất ăn", amount_vnd: 90_000, articles: [13] }],
+      clauses: [
+        { article: 6, title: "Quyền lợi phẫu thuật" },
+        { article: 13, title: "Loại trừ suất ăn" },
+      ],
+    },
+  };
+  open("/claims/1");
+
+  await screen.findByText("Điều 13. Loại trừ suất ăn");
+  screen.getByText("Căn cứ khác:");
+  screen.getByText("Điều 6. Quyền lợi phẫu thuật");
 });
 
 it("warns that the proposal is outdated and waits for unsaved edits", async () => {

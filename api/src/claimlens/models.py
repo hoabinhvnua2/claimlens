@@ -190,6 +190,12 @@ class DecisionRead(BaseModel):
 class ExcludedItem(BaseModel):
     description: str
     amount_vnd: int
+    articles: list[int] = []  # số Điều làm căn cứ; rỗng ở đề xuất ghi trước bài 19
+
+
+class CitedClause(BaseModel):
+    article: int
+    title: str
 
 
 class ProposalStep(BaseModel):
@@ -204,6 +210,7 @@ class ProposalRead(BaseModel):
     reason: str
     payout_vnd: int | None
     excluded: list[ExcludedItem]
+    clauses: list[CitedClause] = []  # mọi Điều agent đã trích, kèm tiêu đề
     steps: list[ProposalStep]  # không trả tham số model đã gửi
     at: datetime
     outdated: bool  # hồ sơ đã sửa sau khi agent đánh giá

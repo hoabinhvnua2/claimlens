@@ -6,12 +6,13 @@ from typing import Any
 import pytest
 from anthropic.types.beta import BetaToolUseBlock
 from sqlmodel import Session, select
-from test_tools import HOSO_01, add_claim, add_policy, ids_of
+from test_retrieval import FakeEmbedder
+from test_tools import HOSO_01, add_claim, add_clauses, add_policy, ids_of
 
 from claimlens.agent import MAX_STEPS, assess_claim
 from claimlens.config import Settings
 from claimlens.errors import ClaimError, StaleClaimError
-from claimlens.models import AuditLog, Claim, ClaimStatus
+from claimlens.models import AuditLog, Claim, ClaimStatus, PolicyChunk
 
 Call = tuple[str, dict[str, Any]]  # (tên tool, tham số)
 
@@ -46,8 +47,17 @@ class ScriptedAI:
         )
 
 
-def submit(recommendation: str, reason: str = "Lý do") -> Call:
-    return "submit_proposal", {"recommendation": recommendation, "reason": reason}
+def submit(
+    recommendation: str, reason: str = "Lý do", cite: dict[int, list[int]] | None = None
+) -> Call:
+    """cite: số Điều -> id các dòng bị loại theo Điều đó."""
+    citations = [{"article": n, "item_ids": ids} for n, ids in (cite or {}).items()]
+    arguments = {"recommendation": recommendation, "reason": reason, "citations": citations}
+    return "submit_proposal", arguments
+
+
+# CLAUSES có Điều 1 (phẫu thuật) và Điều 2 (suất ăn).
+SEARCH: Call = ("search_policy", {"queries": ["suất ăn", "phẫu thuật"]})
 
 
 def payout(*excluded: int) -> Call:
@@ -56,7 +66,9 @@ def payout(*excluded: int) -> Call:
 
 def run(session: Session, ai: ScriptedAI, claim: Claim) -> Any:
     assert claim.id is not None
-    return assess_claim(session, ai, Settings(), claim.id)  # type: ignore[arg-type]
+    if claim.policy_id and not session.exec(select(PolicyChunk)).first():
+        add_clauses(session)
+    return assess_claim(session, ai, FakeEmbedder(), Settings(), claim.id)  # type: ignore[arg-type]
 
 
 def last_result(ai: ScriptedAI) -> dict[str, Any]:
@@ -71,7 +83,9 @@ def proposals(session: Session) -> list[AuditLog]:
 def test_approval_with_payout_computed_by_code(session: Session) -> None:
     add_policy(session)
     claim = add_claim(session, HOSO_01)
-    ai = ScriptedAI([("get_claim", {}), ("get_policy", {})], [payout()], [submit("approve")])
+    ai = ScriptedAI(
+        [("get_claim", {}), ("get_policy", {})], [SEARCH], [payout()], [submit("approve")]
+    )
 
     result = run(session, ai, claim)
 
@@ -80,10 +94,11 @@ def test_approval_with_payout_computed_by_code(session: Session) -> None:
     assert [step.tool for step in result.steps] == [
         "get_claim",
         "get_policy",
+        "search_policy",
         "calculate_payout",
         "submit_proposal",
     ]
-    assert (result.input_tokens, result.output_tokens) == (300, 60)
+    assert (result.input_tokens, result.output_tokens) == (400, 80)
     # Hai lời gọi của lượt đầu được trả lời trong cùng một message.
     assert len(ai.requests[1]["messages"][-1]["content"]) == 2
     [log] = proposals(session)
@@ -97,11 +112,16 @@ def test_approval_with_payout_computed_by_code(session: Session) -> None:
 def test_excluded_lines_are_recorded(session: Session) -> None:
     add_policy(session)
     claim = add_claim(session, HOSO_01)
-    ai = ScriptedAI([payout(ids_of(claim)[1])], [submit("approve")])
+    bed = ids_of(claim)[1]
+    ai = ScriptedAI([SEARCH], [payout(bed)], [submit("approve", cite={2: [bed], 1: []})])
 
     result = run(session, ai, claim)
 
-    assert [item.amount_vnd for item in result.excluded] == [1_600_000]
+    assert [(item.amount_vnd, item.articles) for item in result.excluded] == [(1_600_000, [2])]
+    assert [(c.article, c.title) for c in result.clauses] == [
+        (1, "Quyền lợi phẫu thuật"),
+        (2, "Loại trừ suất ăn"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -129,7 +149,7 @@ def test_guardrail_refuses_approval(
 def test_guardrail_refuses_approving_zero(session: Session) -> None:
     add_policy(session, deductible_vnd=99_000_000)
     claim = add_claim(session, HOSO_01)
-    ai = ScriptedAI([payout(), submit("approve")], [submit("reject")])
+    ai = ScriptedAI([SEARCH], [payout(), submit("approve")], [submit("reject")])
 
     assert run(session, ai, claim).recommendation == "reject"
     assert "bằng 0" in last_result(ai)["content"]
@@ -138,11 +158,11 @@ def test_guardrail_refuses_approving_zero(session: Session) -> None:
 def test_model_can_correct_a_bad_call(session: Session) -> None:
     add_policy(session)
     claim = add_claim(session, HOSO_01)
-    ai = ScriptedAI([payout(999_999)], [payout()], [submit("approve")])
+    ai = ScriptedAI([SEARCH], [payout(999_999)], [payout()], [submit("approve")])
 
     result = run(session, ai, claim)
 
-    assert [step.ok for step in result.steps] == [False, True, True]
+    assert [step.ok for step in result.steps] == [True, False, True, True]
 
 
 def test_text_answer_is_asked_to_use_the_tool(session: Session) -> None:
@@ -206,3 +226,69 @@ def test_decided_claim_is_not_assessed(session: Session) -> None:
         run(session, ai, claim)
 
     assert ai.requests == []  # không tốn tiền
+
+
+def test_model_receives_the_clauses_it_searched_for(session: Session) -> None:
+    add_policy(session)
+    add_clauses(session)
+    claim = add_claim(session, HOSO_01)
+    search = ("search_policy", {"queries": ["suất ăn"]})
+    ai = ScriptedAI([search], [submit("needs_more_info")])
+
+    result = run(session, ai, claim)
+
+    assert "Không chi trả suất ăn" in ai.requests[1]["messages"][-1]["content"][0]["content"]
+    assert [step.ok for step in result.steps] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("cite", "message"),
+    [
+        ({99: ["bed"]}, "không có trong kết quả"),  # số Điều bịa
+        ({}, "không có điều khoản"),  # loại trừ mà không dẫn nguồn
+        ({2: ["bed", "blood"]}, "không bị loại"),  # dẫn cho dòng không bị loại
+    ],
+)
+def test_guardrail_refuses_bad_citations(
+    session: Session, cite: dict[int, list[str]], message: str
+) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01)
+    ids = {"bed": ids_of(claim)[1], "blood": ids_of(claim)[2]}
+    cited = {number: [ids[name] for name in names] for number, names in cite.items()}
+    ai = ScriptedAI(
+        [SEARCH],
+        [payout(ids["bed"])],
+        [submit("approve", cite=cited)],
+        [submit("approve", cite={2: [ids["bed"]]})],
+    )
+
+    result = run(session, ai, claim)
+
+    refused = ai.requests[3]["messages"][-1]["content"][0]
+    assert refused["is_error"] is True
+    assert message in refused["content"]
+    assert result.excluded[0].articles == [2]
+
+
+@pytest.mark.parametrize("recommendation", ["approve", "reject"])
+def test_guardrail_refuses_deciding_without_reading_clauses(
+    session: Session, recommendation: str
+) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01)
+    ai = ScriptedAI([payout()], [submit(recommendation)], [submit("needs_more_info")])
+
+    assert run(session, ai, claim).recommendation == "needs_more_info"
+    assert "search_policy" in last_result(ai)["content"]
+
+
+def test_clause_cannot_be_cited_in_the_turn_that_searched_it(session: Session) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01)
+    early = submit("needs_more_info", cite={2: []})
+    ai = ScriptedAI([SEARCH, early], [submit("needs_more_info", cite={2: []})])
+
+    result = run(session, ai, claim)
+
+    assert [step.ok for step in result.steps] == [True, False, True]

@@ -21,6 +21,16 @@ export function ProposalPanel({ claim, blocked, onRefused }: Props) {
   const canRun = claim.status === "needs_review";
   if (!canRun && !proposal) return null;
 
+  const clauses = proposal?.clauses ?? [];
+  const clauseName = (article: number) => {
+    const title = clauses.find((clause) => clause.article === article)?.title;
+    return title ? `Điều ${article}. ${title}` : `Điều ${article}`;
+  };
+  // Điều không gắn với dòng nào, ví dụ từ chối vì thời gian chờ: vẫn phải cho người duyệt thấy.
+  const general = clauses.filter(
+    (clause) => !proposal?.excluded.some((item) => item.articles.includes(clause.article)),
+  );
+
   return (
     <section className="card">
       <h2>Đề xuất của AI</h2>
@@ -55,7 +65,20 @@ export function ProposalPanel({ claim, blocked, onRefused }: Props) {
                   // không đổi thứ tự nên dùng vị trí là an toàn.
                   <li key={index}>
                     {item.description}: {money(item.amount_vnd)}
+                    {item.articles.length > 0 && (
+                      <div className="muted">{item.articles.map(clauseName).join("; ")}</div>
+                    )}
                   </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {general.length > 0 && (
+            <>
+              <p>{proposal.excluded.length > 0 ? "Căn cứ khác:" : "Căn cứ:"}</p>
+              <ul>
+                {general.map((clause) => (
+                  <li key={clause.article}>{clauseName(clause.article)}</li>
                 ))}
               </ul>
             </>

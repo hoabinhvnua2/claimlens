@@ -3,10 +3,12 @@ from typing import Any
 
 import pytest
 from sqlmodel import Session
+from test_retrieval import FakeEmbedder
 
 from claimlens.errors import ClaimError
 from claimlens.models import Claim, ClaimStatus, LineItem, Policy
-from claimlens.tools import TOOLS, calculate_payout, get_claim, run_tool
+from claimlens.retrieval import index_policy
+from claimlens.tools import TOOLS, calculate_payout, get_claim, get_policy, run_tool
 
 # Các dòng của samples/hoso_01: tổng 10.350.000.
 HOSO_01 = [
@@ -45,6 +47,18 @@ def add_claim(session: Session, items: list[tuple[str, int]], **changes: Any) ->
     session.add(claim)
     session.flush()
     return claim
+
+
+CLAUSES = """# Hợp đồng thử
+## Điều 1. Quyền lợi phẫu thuật
+Chi trả chi phí phẫu thuật.
+## Điều 2. Loại trừ suất ăn
+Không chi trả suất ăn.
+"""
+
+
+def add_clauses(session: Session, policy_id: str = "P-TEST", text: str = CLAUSES) -> None:
+    index_policy(session, FakeEmbedder(), policy_id, text)
 
 
 def ids_of(claim: Claim) -> list[int]:
@@ -105,7 +119,7 @@ def test_claim_without_policy_cannot_be_calculated(session: Session) -> None:
     assert claim.id is not None
 
     with pytest.raises(ClaimError, match="chưa có số hợp đồng"):
-        run_tool(session, claim.id, "calculate_payout", {"excluded_item_ids": []})
+        run_tool(session, FakeEmbedder(), claim.id, "calculate_payout", {"excluded_item_ids": []})
 
 
 def test_patient_name_never_reaches_the_model(session: Session) -> None:
@@ -133,6 +147,9 @@ def test_patient_name_never_reaches_the_model(session: Session) -> None:
         ("get_policy", {"policy_id": "P-002"}),  # cũng không được chọn hợp đồng
         ("calculate_payout", {"excluded_item_ids": "tất cả"}),
         ("calculate_payout", {}),
+        ("search_policy", {"queries": []}),
+        ("search_policy", {"queries": ["a"] * 7}),
+        ("search_policy", {"queries": ["a"], "policy_id": "P-002"}),
         ("approve_claim", {}),  # không có tool nào duyệt hồ sơ
     ],
 )
@@ -142,8 +159,50 @@ def test_bad_tool_calls_are_refused(session: Session, name: str, arguments: dict
     assert claim.id is not None
 
     with pytest.raises(ClaimError):
-        run_tool(session, claim.id, name, arguments)
+        run_tool(session, FakeEmbedder(), claim.id, name, arguments)
 
 
 def test_the_model_is_offered_read_and_calculate_tools_only() -> None:
-    assert [tool["name"] for tool in TOOLS] == ["get_claim", "get_policy", "calculate_payout"]
+    names = [tool["name"] for tool in TOOLS]
+    assert names == ["get_claim", "get_policy", "search_policy", "calculate_payout"]
+
+
+class CountingEmbedder(FakeEmbedder):
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def embed(self, texts, input_type):  # type: ignore[no-untyped-def]
+        self.calls.append(texts)
+        return super().embed(texts, input_type)
+
+
+def test_search_reads_only_the_policy_of_the_claim_in_one_request(session: Session) -> None:
+    add_policy(session)
+    add_policy(session, id="P-OTHER")
+    add_clauses(session)
+    add_clauses(session, "P-OTHER", "## Điều 9. Loại trừ suất ăn\nĐiều của hợp đồng khác.")
+    claim = add_claim(session, HOSO_01)
+    assert claim.id is not None
+    embedder = CountingEmbedder()
+    queries = ["suất ăn", "phẫu thuật"]
+
+    result = run_tool(session, embedder, claim.id, "search_policy", {"queries": queries})
+
+    # Hai câu nhưng một request, và mỗi Điều chỉ xuất hiện một lần.
+    assert embedder.calls == [queries]
+    assert sorted(found["article"] for found in result["articles"]) == [1, 2]
+
+
+def test_search_in_a_policy_without_clauses_is_an_error(session: Session) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01)
+    assert claim.id is not None
+
+    with pytest.raises(ClaimError, match="chưa có điều khoản"):
+        run_tool(session, FakeEmbedder(), claim.id, "search_policy", {"queries": ["suất ăn"]})
+
+
+def test_the_short_exclusion_list_is_not_given_to_the_model(session: Session) -> None:
+    add_policy(session)
+
+    assert "exclusions" not in get_policy(session, "P-TEST")
