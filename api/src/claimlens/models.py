@@ -187,6 +187,28 @@ class DecisionRead(BaseModel):
     note: str | None  # đã che tên người bệnh từ lúc ghi log
 
 
+class ExcludedItem(BaseModel):
+    description: str
+    amount_vnd: int
+
+
+class ProposalStep(BaseModel):
+    tool: str
+    ok: bool
+
+
+class ProposalRead(BaseModel):
+    """Đề xuất mới nhất của agent, lấy từ audit log. Chỉ để tham khảo, không phải quyết định."""
+
+    recommendation: Literal["approve", "reject", "needs_more_info"]
+    reason: str
+    payout_vnd: int | None
+    excluded: list[ExcludedItem]
+    steps: list[ProposalStep]  # không trả tham số model đã gửi
+    at: datetime
+    outdated: bool  # hồ sơ đã sửa sau khi agent đánh giá
+
+
 class ClaimDetail(ClaimRead):
     admission_date: date | None
     discharge_date: date | None
@@ -195,6 +217,7 @@ class ClaimDetail(ClaimRead):
     version: int  # client gửi lại số này khi sửa hoặc quyết định
     patient_name: str | None
     decision: DecisionRead | None = None  # None khi chưa ai duyệt
+    proposal: ProposalRead | None = None  # None khi chưa chạy agent
 
     # KHÁI NIỆM: field_serializer
     # - Là gì: hàm đổi giá trị một trường ngay lúc xuất ra JSON, giống @Transform() của

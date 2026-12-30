@@ -27,7 +27,7 @@ from sqlmodel import Session
 from claimlens.config import Settings
 from claimlens.errors import ClaimError, StaleClaimError
 from claimlens.masking import mask_name_in_text
-from claimlens.models import AuditLog, Claim, ClaimStatus
+from claimlens.models import AuditLog, Claim, ClaimStatus, ExcludedItem
 from claimlens.tools import TOOLS, find_claim, get_claim, run_tool, tool_schema
 
 logger = logging.getLogger(__name__)
@@ -70,11 +70,6 @@ class Step(BaseModel):
     tool: str
     input: dict[str, Any]
     ok: bool
-
-
-class ExcludedItem(BaseModel):
-    description: str
-    amount_vnd: int
 
 
 class Assessment(Proposal):

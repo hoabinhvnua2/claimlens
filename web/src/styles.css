@@ -87,6 +87,10 @@ tr.clickable:hover { background: #f8faff; }
 .decision { display: grid; gap: 4px; border-left: 4px solid var(--success); }
 .decision.rejected { border-left-color: var(--danger); }
 .decision p { margin: 4px 0 0; white-space: pre-wrap; }
+.recommendation.approve { color: var(--success); }
+.recommendation.reject { color: var(--danger); }
+.recommendation.needs_more_info { color: #8a5a00; }
+.reason { white-space: pre-wrap; }
 
 .spinner { width: 28px; height: 28px; margin: 0 auto; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

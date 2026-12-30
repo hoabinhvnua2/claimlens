@@ -31,6 +31,7 @@ const claim: Claim = {
   patient_name: "N*** V*** A***",
   line_items: [],
   decision: null,
+  proposal: null,
   version: 1,
 };
 
@@ -237,6 +238,40 @@ it("asks before leaving with unsaved changes", async () => {
   await user.click(back);
   await user.click(await screen.findByRole("button", { name: "Bỏ thay đổi" }));
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+});
+
+const proposal: Claim["proposal"] = {
+  recommendation: "approve",
+  reason: "Không có khoản loại trừ",
+  payout_vnd: 7_880_000,
+  excluded: [],
+  steps: [{ tool: "calculate_payout", ok: true }],
+  at: "2026-12-30T01:00:00Z",
+  outdated: false,
+};
+
+it("asks the AI for a proposal and shows it without deciding", async () => {
+  const { user } = open("/claims/1");
+  const run = await screen.findByRole("button", { name: "Đánh giá bằng AI" });
+  stored = { ...claim, proposal };
+
+  await user.click(run);
+
+  await screen.findByText("Đề xuất duyệt");
+  screen.getByText("7.880.000 đ");
+  expect(sent.filter((r) => r.call.startsWith("POST")).map((r) => r.call)).toEqual([
+    "POST /api/claims/1/assess",
+  ]);
+});
+
+it("warns that the proposal is outdated and waits for unsaved edits", async () => {
+  stored = { ...claim, proposal: { ...proposal, outdated: true } };
+  const { user } = open("/claims/1");
+  await screen.findByText(/có thể không còn đúng/);
+
+  await user.type(screen.getByLabelText("Chẩn đoán"), " nặng");
+
+  expect(button("Đánh giá lại").disabled).toBe(true);
 });
 
 it("asks the server for the next page and keeps it in the URL", async () => {

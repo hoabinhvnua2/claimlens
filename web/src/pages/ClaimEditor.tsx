@@ -7,6 +7,7 @@ import { useClaimMutation } from "../queries";
 import type { Claim, ClaimPatch } from "../types";
 import { DecisionPanel } from "./DecisionPanel";
 import { LineItems } from "./LineItems";
+import { ProposalPanel } from "./ProposalPanel";
 
 const FIELDS: { name: keyof Draft; label: string; type?: string; wide?: boolean }[] = [
   { name: "patient_name", label: "Người bệnh", wide: true },
@@ -157,6 +158,7 @@ export function ClaimEditor({ claim, onRefused }: Props) {
       </form>
 
       <LineItems items={claim.line_items} declaredTotal={claim.total_vnd} />
+      <ProposalPanel claim={claim} blocked={dirty || save.isPending} onRefused={onRefused} />
       {!claim.decision && decision}
     </>
   );

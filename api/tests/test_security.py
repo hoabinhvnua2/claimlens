@@ -27,7 +27,7 @@ def add_claim(session: Session, **fields: object) -> Claim:
 
 
 def test_the_route_list_is_not_empty() -> None:
-    assert len(CLAIM_ROUTES) == 6
+    assert len(CLAIM_ROUTES) == 7
 
 
 @pytest.mark.parametrize(("method", "path"), CLAIM_ROUTES)

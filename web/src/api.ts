@@ -57,6 +57,8 @@ export const getFile = (id: number) => request(`/claims/${id}/file`).then((r) =>
 // Nhận cả claim: version phải là của đúng bản đang hiện trên màn hình (xem models.py).
 export const patchClaim = ({ id, version }: Claim, patch: ClaimPatch) =>
   sendJson<Claim>(`/claims/${id}`, "PATCH", { version, ...patch });
+// Chạy agent: mất vài giây, trả về hồ sơ kèm đề xuất.
+export const assessClaim = (id: number) => json<Claim>(`/claims/${id}/assess`, { method: "POST" });
 export const decideClaim = (
   { id, version }: Claim,
   decision: "approved" | "rejected",

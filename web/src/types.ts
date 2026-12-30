@@ -24,12 +24,23 @@ export interface ClaimPage {
   counts: Partial<Record<Status, number>>;
 }
 
+export interface Proposal {
+  recommendation: "approve" | "reject" | "needs_more_info";
+  reason: string;
+  payout_vnd: number | null;
+  excluded: { description: string; amount_vnd: number }[];
+  steps: { tool: string; ok: boolean }[];
+  at: string;
+  outdated: boolean; // hồ sơ đã sửa sau khi AI đánh giá
+}
+
 export interface Claim extends ClaimRow {
   admission_date: string | null;
   discharge_date: string | null;
   diagnosis: string | null;
   patient_name: string | null; // đã che, ví dụ "N*** V*** A***"
   decision: { actor: string; at: string; note: string | null } | null;
+  proposal: Proposal | null;
   line_items: { description: string; amount_vnd: number }[];
   version: number; // gửi lại khi sửa hoặc quyết định, để server biết mình đang nhìn bản nào
 }
