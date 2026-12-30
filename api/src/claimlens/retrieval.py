@@ -82,6 +82,12 @@ def index_policy(session: Session, embedder: Embedder, policy_id: str, text: str
     return result.tokens
 
 
+def policy_clauses(session: Session, policy_id: str) -> list[PolicyChunk]:
+    """Toàn bộ điều khoản của một hợp đồng, theo số Điều."""
+    statement = select(PolicyChunk).where(PolicyChunk.policy_id == policy_id)
+    return list(session.exec(statement.order_by(col(PolicyChunk.article))))
+
+
 def search_policy(
     session: Session, embedder: Embedder, policy_id: str, query: str, k: int = 5
 ) -> list[Hit]:

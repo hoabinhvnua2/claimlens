@@ -292,3 +292,24 @@ def test_clause_cannot_be_cited_in_the_turn_that_searched_it(session: Session) -
     result = run(session, ai, claim)
 
     assert [step.ok for step in result.steps] == [True, False, True]
+
+
+def test_full_policy_mode_puts_every_clause_in_the_prompt(session: Session) -> None:
+    add_policy(session)
+    add_clauses(session)
+    claim = add_claim(session, HOSO_01)
+    assert claim.id is not None
+    ai = ScriptedAI([submit("needs_more_info", cite={2: []})])
+
+    result = assess_claim(
+        session,
+        ai,  # type: ignore[arg-type]
+        FakeEmbedder(),
+        Settings(),
+        claim.id,
+        full_policy=True,
+    )
+
+    assert "Không chi trả suất ăn" in ai.requests[0]["system"]
+    assert "search_policy" not in [tool["name"] for tool in ai.requests[0]["tools"]]
+    assert [clause.article for clause in result.clauses] == [2]

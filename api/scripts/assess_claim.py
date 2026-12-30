@@ -2,6 +2,8 @@
 
 Chạy trong api/:  uv run python scripts/assess_claim.py 1 --yes
 Đề xuất được ghi vào audit log của database đang dùng.
+--full-policy: đưa toàn bộ điều khoản vào prompt thay cho search_policy, để đo so sánh. Đề xuất mới
+nhất là cái hiện trên màn hình, nên chạy cách này TRƯỚC rồi mới chạy cách thường.
 """
 
 import argparse
@@ -10,6 +12,7 @@ import sys
 import time
 from typing import Any
 
+import httpx
 from anthropic.types.beta import BetaMessageParam
 from sqlmodel import Session
 
@@ -42,6 +45,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Chạy agent cho một hồ sơ")
     parser.add_argument("claim_id", type=int)
     parser.add_argument("--yes", action="store_true", help="đồng ý gọi Claude thật (tốn tiền)")
+    parser.add_argument("--full-policy", action="store_true", help="không dùng RAG")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -53,12 +57,22 @@ def main() -> None:
     with Session(engine) as session:
         try:
             result = assess_claim(
-                session, get_ai(), get_embedder(), settings, args.claim_id, trace=show
+                session,
+                get_ai(),
+                get_embedder(),
+                settings,
+                args.claim_id,
+                trace=show,
+                full_policy=args.full_policy,
             )
         except ClaimError as error:
             print(f"Lỗi: {error}")
             return
+        except httpx.HTTPError as error:  # Voyage: mất mạng hoặc 429 (đợi một phút rồi chạy lại)
+            print(f"Lỗi tìm điều khoản: {type(error).__name__}")
+            return
     print("===== Đề xuất =====")
+    print(f"cách: {'toàn bộ điều khoản' if args.full_policy else 'RAG'}")
     print(result.model_dump_json(indent=2, exclude={"steps"}))
     print(f"thời gian: {time.perf_counter() - start:.1f} giây, {len(result.steps)} lời gọi tool")
     if result.model in PRICES:
