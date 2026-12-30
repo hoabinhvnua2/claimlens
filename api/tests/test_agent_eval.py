@@ -24,7 +24,7 @@ from claimlens.agent_eval import (
 )
 from claimlens.config import Settings
 from claimlens.errors import ClaimError
-from claimlens.judge import Verdict, judge
+from claimlens.judge import Verdict, judge, with_policy
 from claimlens.models import Policy
 from claimlens.tools import calculate_payout
 
@@ -166,3 +166,13 @@ def test_judge_sees_the_claim_proposal_and_clauses() -> None:
 def test_judge_that_is_cut_off_gives_no_score() -> None:
     with pytest.raises(ClaimError, match="max_tokens"):
         judge(FakeJudge("max_tokens"), "fake", {}, {}, [])  # type: ignore[arg-type]
+
+
+def test_judge_gets_the_policy_figures_the_agent_saw(session: Session) -> None:
+    add_policy(session)
+
+    result = with_policy(session, {"policy_id": "P-TEST", "admission_date": "2025-01-11"})
+
+    assert result["hop_dong"]["effective_date"] == "2025-01-01"
+    assert result["hop_dong"]["days_from_effective_to_admission"] == 10
+    assert result["hop_dong"]["annual_limit_vnd"] == 50_000_000

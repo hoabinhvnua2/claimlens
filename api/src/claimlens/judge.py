@@ -8,12 +8,15 @@
 # - Vì sao ở đây: "reason" là văn tự do. Cách khác: người chấm hết bằng tay.
 
 import json
+from datetime import date
 from typing import Any
 
 from anthropic import Anthropic
 from pydantic import BaseModel
+from sqlmodel import Session
 
 from claimlens.errors import ClaimError
+from claimlens.tools import get_policy
 
 # Cùng một bộ tiêu chí cho judge và cho người chấm tay, nếu không thì so vô nghĩa.
 CRITERIA = {
@@ -43,6 +46,16 @@ class Judgement(BaseModel):
     model: str
     input_tokens: int
     output_tokens: int
+
+
+def with_policy(session: Session, claim: dict[str, Any]) -> dict[str, Any]:
+    """Thêm số liệu hợp đồng mà agent đã thấy. Thiếu nó, judge coi ngày và hạn mức là bịa."""
+    policy = get_policy(session, claim["policy_id"])
+    if policy["effective_date"] and claim["admission_date"]:
+        admitted = date.fromisoformat(claim["admission_date"])
+        days = (admitted - date.fromisoformat(policy["effective_date"])).days
+        policy["days_from_effective_to_admission"] = days
+    return claim | {"hop_dong": policy}
 
 
 def judge(

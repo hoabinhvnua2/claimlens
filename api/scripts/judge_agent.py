@@ -21,7 +21,7 @@ from claimlens.ai import get_ai
 from claimlens.db import engine
 from claimlens.errors import ClaimError
 from claimlens.evaluation import PRICES
-from claimlens.judge import CRITERIA, judge
+from claimlens.judge import CRITERIA, judge, with_policy
 from claimlens.retrieval import policy_clauses
 
 PROPOSAL_FIELDS = {"recommendation", "reason", "payout_vnd", "excluded", "clauses"}
@@ -31,6 +31,11 @@ HAND_SIZE = 10
 def clauses_of(run: Run) -> list[str]:
     with Session(engine) as session:
         return [c.content for c in policy_clauses(session, run.claim["policy_id"])]
+
+
+def claim_of(run: Run) -> dict:
+    with Session(engine) as session:
+        return with_policy(session, run.claim)
 
 
 def proposal_of(run: Run) -> dict:
@@ -53,7 +58,7 @@ def make_sheet(runs: list[Run], sheet: Path, table: Path) -> None:
     lines += [f"- **{name}**: {text}" for name, text in CRITERIA.items()]
     for run in chosen:
         lines += ["", f"## {key(run)}", ""]
-        for title, value in (("Hồ sơ", run.claim), ("Đề xuất", proposal_of(run))):
+        for title, value in (("Hồ sơ", claim_of(run)), ("Đề xuất", proposal_of(run))):
             body = json.dumps(value, ensure_ascii=False, indent=2)
             lines += [f"**{title}**", "", "```json", body, "```", ""]
         lines.append(f"Điều khoản: samples/policies/{run.claim['policy_id']}.md")
@@ -71,7 +76,7 @@ def run_judge(runs: list[Run], model: str, output: Path) -> None:
     cost = 0.0
     for run in runs:
         try:
-            verdict = judge(get_ai(), model, run.claim, proposal_of(run), clauses_of(run))
+            verdict = judge(get_ai(), model, claim_of(run), proposal_of(run), clauses_of(run))
         except ClaimError as error:
             print(f"{key(run)}: {error}")
             continue

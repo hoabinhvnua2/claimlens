@@ -41,4 +41,29 @@ Lượt đo bị dừng một lần vì máy hết bộ nhớ, nên 60 lần đ�
 
 ## Lời giải thích (LLM judge)
 
-Chưa đo.
+`api/scripts/judge_agent.py`, model `claude-sonnet-5-6`, effort `medium`. Chấm lần chạy thứ nhất của
+20 tình huống, đo ngày 30/12/2026, một lần. 10 trường hợp được chấm tay trước khi xem điểm judge.
+
+| Tiêu chí | Judge cho đạt (20) | Khớp với chấm tay (10) |
+| --- | --- | --- |
+| `accurate`: sự kiện và con số đúng | 18/20 | 9/10 |
+| `grounded`: áp dụng điều khoản đúng | 13/20 | 8/10 |
+| `useful`: đọc là biết vì sao và cần làm gì | 13/20 | 7/10 |
+
+Chấm tay cho đạt cả 30 ô, nên mọi chỗ lệch đều là judge nghiêm hơn.
+
+| Chỗ lệch | Judge nêu |
+| --- | --- |
+| `hoso_05` (cả 3 tiêu chí) | Ghi "gây tê tủy sống (125-126)" trong khi 125 là phẫu thuật; gợi ý khoản gây tê có thể được trả dù Điều 8 loại trừ sinh con |
+| `hoso_02` (`useful`) | Lộ mã dòng nội bộ "(dòng 90)" |
+| `hoso_09` (`useful`) | Bảo xác nhận bệnh có sẵn dù đã quá 12 tháng nên không ảnh hưởng |
+| `hoso_13` (`grounded`) | Nói về giường dịch vụ (Điều 11) mà không nhắc ngoại lệ Điều 12. Có thể là quá nghiêm |
+
+**Lần chấm đầu bị hỏng.** Judge không được đưa số liệu hợp đồng (ngày hiệu lực, hạn mức), nên coi
+các con số đúng là không kiểm chứng được: `accurate` chỉ 2/20, khớp chấm tay 1/10. Judge phải được
+thấy đúng những gì agent đã thấy. Không so với chấm tay thì lỗi này không lộ ra.
+
+Chi phí judge: khoảng 0,33 USD cho 20 lần (lần hỏng: 0,36 USD).
+
+**Giới hạn:** người chấm tay cho đạt tất cả nên mẫu này không đo được judge có bỏ sót lỗi hay không;
+mỗi trường hợp judge chỉ chấm một lần.
