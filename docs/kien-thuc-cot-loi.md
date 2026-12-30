@@ -127,6 +127,8 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 - Người duyệt xem giấy **cạnh** dữ liệu AI đọc được, vì AI có thể đọc sai.
 - Giao diện khóa nút chỉ để đỡ bấm nhầm; server mới là nơi chặn thật.
 - Đang sửa dở thì không cho duyệt, để không duyệt trên số liệu cũ.
+- Sửa và quyết định đều gửi kèm `version` đang nhìn thấy (optimistic locking). Người khác vừa sửa
+  thì nhận 409, xem lại rồi làm lại; không ai ghi đè hay duyệt trên bản cũ mà không biết.
 - `PATCH` chỉ gửi trường đã sửa. Tên người bệnh đã che không bao giờ được gửi ngược lại.
 - Khóa nút tải lên khi đang gửi: mỗi lần tải là một lần gọi model, tốn tiền.
 - Phân trang ở **server**; chia trang ở trình duyệt thì vẫn phải tải hết.

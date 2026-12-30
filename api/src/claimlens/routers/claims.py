@@ -190,9 +190,10 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer
         raise HTTPException(404, "Không tìm thấy hồ sơ")
     if claim.status in LOCKED:
         raise HTTPException(409, "Không thể sửa hồ sơ ở trạng thái này")  # 409: xung đột
+    check_version(claim, body.version)
 
     # Chỉ những trường client gửi và có giá trị khác giá trị đang lưu.
-    sent = body.model_dump(exclude_unset=True)
+    sent = body.model_dump(exclude_unset=True, exclude={"version"})
     updates = {name: value for name, value in sent.items() if getattr(claim, name) != value}
     if not updates:
         return claim  # không đổi gì thì không ghi audit log
@@ -212,12 +213,22 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer
         },
     )
     claim.sqlmodel_update(updates)  # chép các giá trị mới vào object
+    claim.version += 1
     claim.warnings = check_claim(claim)  # tính lại: sửa đúng thì cảnh báo tự mất
     session.add(claim)
     session.add(log)
     session.commit()  # một transaction: sửa hồ sơ và ghi log cùng thành công hoặc cùng không
     session.refresh(claim)
     return claim
+
+
+def check_version(claim: Claim, seen: int) -> None:
+    """Từ chối nếu hồ sơ đã đổi từ lúc người duyệt đọc nó (seen: version họ đang nhìn thấy).
+
+    Gọi khi dòng đã được khóa: nếu không, hai request cùng lúc có thể cùng qua được bước này.
+    """
+    if claim.version != seen:
+        raise HTTPException(409, "Hồ sơ vừa thay đổi. Hãy xem lại rồi thực hiện lần nữa.")
 
 
 def describe_change(name: str, old: object, new: object) -> list[str | None]:
@@ -241,8 +252,10 @@ def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer:
     # Chỉ hồ sơ đang chờ duyệt. Duyệt lần hai rơi vào đây và nhận 409.
     if claim.status != ClaimStatus.NEEDS_REVIEW:
         raise HTTPException(409, "Hồ sơ không ở trạng thái chờ duyệt")
+    check_version(claim, body.version)  # không để ai duyệt con số họ chưa nhìn thấy
 
     old_status = claim.status
+    claim.version += 1
     claim.status = ClaimStatus(body.decision)  # đổi chuỗi "approved" thành giá trị của enum
 
     # [giá trị cũ, giá trị mới], cùng định dạng với log của PATCH.

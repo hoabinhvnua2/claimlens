@@ -31,6 +31,7 @@ const claim: Claim = {
   patient_name: "N*** V*** A***",
   line_items: [],
   decision: null,
+  version: 1,
 };
 
 /** Các request app đã gửi, ví dụ "PATCH /api/claims/1". */
@@ -51,6 +52,10 @@ beforeEach(() => {
     if (status !== 200) return Response.json({ detail: "lỗi" }, { status });
     if (url.endsWith("/decision") && decisionStatus !== 200) {
       return Response.json({ detail: "lỗi" }, { status: decisionStatus });
+    }
+    // Giống server thật: version gửi lên khác bản đang lưu thì từ chối.
+    if (body && body.version !== stored.version) {
+      return Response.json({ detail: "Hồ sơ vừa thay đổi" }, { status: 409 });
     }
     if (url.endsWith("/file")) return new Response("%PDF", { headers: {} });
     if (url.startsWith("/api/claims?")) {
@@ -97,7 +102,7 @@ it("blocks approval while edited, then saves only the changed field", async () =
 
   await vi.waitFor(() => expect(button("Duyệt").disabled).toBe(false));
   const patch = sent.find((r) => r.call === "PATCH /api/claims/1");
-  expect(patch?.body).toEqual({ diagnosis: "Viêm phổi" });
+  expect(patch?.body).toEqual({ version: 1, diagnosis: "Viêm phổi" });
 });
 
 it("refuses to save an amount it cannot read", async () => {
@@ -122,6 +127,7 @@ it("sends a decision only after it is confirmed", async () => {
 
   await vi.waitFor(() =>
     expect(sent.find((r) => r.call === "POST /api/claims/1/decision")?.body).toEqual({
+      version: 1,
       decision: "rejected",
       note: null,
     }),
@@ -146,6 +152,43 @@ it("does not treat another reviewer's correction as an edit", async () => {
   expect(total.value).toBe("500000");
   await vi.waitFor(() => expect(total.value).toBe("600000"));
   expect(button("Duyệt").disabled).toBe(false);
+});
+
+it("keeps the typed text after a stale save, then saves on the new version", async () => {
+  const { user } = open("/claims/1");
+  const diagnosis = await screen.findByLabelText<HTMLInputElement>("Chẩn đoán");
+  const total = screen.getByLabelText<HTMLInputElement>(/Tổng chi phí/);
+  await user.type(diagnosis, " A");
+  stored = { ...claim, diagnosis: "Cúm B", total_vnd: 600_000, version: 2 };
+
+  await user.click(button("Lưu thay đổi"));
+
+  await screen.findByText("Hồ sơ vừa thay đổi");
+  await screen.findByText(/Người khác vừa sửa cùng ô/);
+  expect(total.value).toBe("600000"); // ô không sửa thì theo bản mới
+  expect(diagnosis.value).toBe("Cúm A"); // ô đang sửa thì giữ nguyên
+
+  await user.click(button("Lưu thay đổi"));
+  await vi.waitFor(() =>
+    expect(sent.findLast((r) => r.call.startsWith("PATCH"))?.body).toEqual({
+      version: 2,
+      diagnosis: "Cúm A",
+    }),
+  );
+});
+
+it("asks for the decision again when the claim changed meanwhile", async () => {
+  const { user } = open("/claims/1");
+  await user.click(await screen.findByRole("button", { name: "Duyệt" }));
+  stored = { ...claim, total_vnd: 600_000, version: 2 };
+  await afterDoubleClickTime();
+
+  await user.click(button("Xác nhận"));
+
+  await screen.findByText("Hồ sơ vừa thay đổi");
+  expect(screen.queryByRole("button", { name: "Xác nhận" })).toBeNull();
+  const total = screen.getByLabelText<HTMLInputElement>(/Tổng chi phí/);
+  await vi.waitFor(() => expect(total.value).toBe("600000"));
 });
 
 it("shows the other reviewer's decision after a 409", async () => {

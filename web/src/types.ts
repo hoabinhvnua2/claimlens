@@ -31,9 +31,10 @@ export interface Claim extends ClaimRow {
   patient_name: string | null; // đã che, ví dụ "N*** V*** A***"
   decision: { actor: string; at: string; note: string | null } | null;
   line_items: { description: string; amount_vnd: number }[];
+  version: number; // gửi lại khi sửa hoặc quyết định, để server biết mình đang nhìn bản nào
 }
 
-// Đúng các trường PATCH /claims/{id} chấp nhận.
+// Các trường sửa được của PATCH /claims/{id}. Hàm patchClaim gửi kèm version.
 export interface ClaimPatch {
   patient_name?: string;
   hospital?: string | null;

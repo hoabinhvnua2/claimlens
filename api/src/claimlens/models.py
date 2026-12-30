@@ -64,6 +64,15 @@ class Claim(SQLModel, table=True):
     total_vnd: int | None = Field(default=None, sa_type=BigInteger)
     # default_factory=list: mỗi object có một list riêng. sa_column JSON: lưu list vào cột JSON.
     warnings: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    # KHÁI NIỆM: optimistic locking (khóa lạc quan)
+    # - Là gì: mỗi lần dữ liệu hồ sơ đổi thì version tăng 1. Client gửi lại số version nó đã đọc;
+    #   khác số trong database nghĩa là có người sửa ở giữa, server trả 409. Giống ETag và If-Match
+    #   của HTTP, hoặc @VersionColumn() của TypeORM.
+    # - Mạnh: không giữ khóa trong lúc người duyệt đọc giấy tờ. Yếu: người lưu sau phải làm lại.
+    # - Khi nào dùng: nhiều người sửa được cùng một dòng nhưng ít khi trùng nhau.
+    # - Vì sao ở đây: with_for_update chỉ khóa trong một request, không biết màn hình của người
+    #   duyệt đã cũ. Khóa từ lúc mở hồ sơ thì ai quên đóng tab sẽ làm hồ sơ bị kẹt.
+    version: int = Field(default=1, sa_column_kwargs={"server_default": "1"})
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )
@@ -127,7 +136,9 @@ class ClaimUpdate(BaseModel):
     # Trường lạ (ví dụ "status") bị từ chối bằng lỗi 422, thay vì lặng lẽ bỏ qua.
     model_config = ConfigDict(extra="forbid")
 
-    # Trường nào cũng có mặc định None để client chỉ cần gửi trường muốn sửa.
+    # Bắt buộc: client quên gửi thì nhận 422, thay vì lặng lẽ ghi đè bản sửa của người khác.
+    version: int
+    # Các trường còn lại có mặc định None để client chỉ cần gửi trường muốn sửa.
     # pattern: không nhận dấu "*". API trả tên đã che ("N*** V***"); nếu client gửi nguyên chuỗi
     # đó lại thì tên thật trong database sẽ bị ghi đè mất.
     patient_name: str | None = Field(default=None, schema_extra={"pattern": r"^[^*]*$"})
@@ -181,6 +192,7 @@ class ClaimDetail(ClaimRead):
     discharge_date: date | None
     diagnosis: str | None
     line_items: list[LineItemRead]
+    version: int  # client gửi lại số này khi sửa hoặc quyết định
     patient_name: str | None
     decision: DecisionRead | None = None  # None khi chưa ai duyệt
 
@@ -209,4 +221,5 @@ class DecisionIn(BaseModel):
 
     # Không có giá trị mặc định nên bắt buộc phải gửi: body rỗng không thể thành "duyệt".
     decision: Literal["approved", "rejected"]
+    version: int  # bản hồ sơ người duyệt đang nhìn thấy
     note: str | None = Field(default=None, max_length=500)  # lý do, tối đa 500 ký tự

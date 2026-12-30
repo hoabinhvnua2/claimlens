@@ -32,7 +32,7 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
   }
   // Ghi chú nằm ở đây (không ở DecisionPanel) để rời trang cũng được cảnh báo.
   const [note, setNote] = useState("");
-  const save = useClaimMutation(claim.id, (patch: ClaimPatch) => patchClaim(claim.id, patch));
+  const save = useClaimMutation(claim.id, (patch: ClaimPatch) => patchClaim(claim, patch));
 
   // Cùng luật với server (server vẫn là nơi quyết định; giao diện chỉ để đỡ bấm nhầm).
   const editable = claim.status === "needs_review" || claim.status === "failed";
@@ -128,7 +128,10 @@ export function ClaimEditor({ claim }: { claim: Claim }) {
               type="button"
               className="btn"
               disabled={!dirty || save.isPending}
-              onClick={() => resetDraft(claim)}
+              onClick={() => {
+                resetDraft(claim);
+                save.reset(); // bỏ luôn thông báo lỗi của lần lưu trước
+              }}
             >
               Hoàn tác
             </button>

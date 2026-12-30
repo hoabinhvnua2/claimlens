@@ -54,10 +54,19 @@ export function listClaims(status: Status | null, page: number) {
 }
 export const getClaim = (id: number) => json<Claim>(`/claims/${id}`);
 export const getFile = (id: number) => request(`/claims/${id}/file`).then((r) => r.blob());
-export const patchClaim = (id: number, patch: ClaimPatch) =>
-  sendJson<Claim>(`/claims/${id}`, "PATCH", patch);
-export const decideClaim = (id: number, decision: "approved" | "rejected", note: string) =>
-  sendJson<Claim>(`/claims/${id}/decision`, "POST", { decision, note: note.trim() || null });
+// Nhận cả claim: version phải là của đúng bản đang hiện trên màn hình (xem models.py).
+export const patchClaim = ({ id, version }: Claim, patch: ClaimPatch) =>
+  sendJson<Claim>(`/claims/${id}`, "PATCH", { version, ...patch });
+export const decideClaim = (
+  { id, version }: Claim,
+  decision: "approved" | "rejected",
+  note: string,
+) =>
+  sendJson<Claim>(`/claims/${id}/decision`, "POST", {
+    version,
+    decision,
+    note: note.trim() || null,
+  });
 
 export function uploadClaim(file: File, policyId: string) {
   // FormData: trình duyệt tự đặt content-type multipart kèm boundary, đừng đặt tay.

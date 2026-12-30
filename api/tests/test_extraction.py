@@ -113,6 +113,7 @@ def test_warnings_follow_extraction_and_patch(
     [warning] = claim.warnings
     assert "680.000" in warning and "500.000" in warning
 
-    response = client.patch(f"/claims/{claim.id}", json={"total_vnd": 500_000})
+    assert claim.version == 2  # AI ghi dữ liệu cũng là một lần đổi
+    response = client.patch(f"/claims/{claim.id}", json={"version": 2, "total_vnd": 500_000})
 
     assert response.json()["warnings"] == []

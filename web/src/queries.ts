@@ -60,7 +60,7 @@ export function useClaimMutation<Input>(id: number, action: (input: Input) => Pr
       client.invalidateQueries({ queryKey: ["claims"] });
     },
     onError: (error) => {
-      // 409: hồ sơ đã đổi trạng thái (người khác duyệt trước). Tải lại để thấy kết quả thật.
+      // 409: người khác vừa sửa hoặc đã quyết định. Tải lại để thấy hồ sơ thật.
       if (error instanceof ApiError && error.status === 409) {
         client.invalidateQueries({ queryKey: ["claim", id] });
         client.invalidateQueries({ queryKey: ["claims"] });

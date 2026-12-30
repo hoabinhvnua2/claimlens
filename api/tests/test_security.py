@@ -47,10 +47,10 @@ def test_health_needs_no_key(client: TestClient) -> None:
 def test_audit_log_records_who_did_it(client: TestClient, session: Session) -> None:
     claim = add_claim(session, status=ClaimStatus.NEEDS_REVIEW)
 
-    client.patch(f"/claims/{claim.id}", json={"hospital": "B"})  # key mặc định: an
+    client.patch(f"/claims/{claim.id}", json={"version": 1, "hospital": "B"})  # key mặc định: an
     client.post(
         f"/claims/{claim.id}/decision",
-        json={"decision": "approved"},
+        json={"version": 2, "decision": "approved"},
         headers={"x-api-key": "key-binh"},
     )
 
@@ -71,7 +71,9 @@ def test_request_log_has_no_name_key_or_query(
     claim = add_claim(session)
 
     with caplog.at_level(logging.INFO, logger="claimlens"):
-        client.patch(f"/claims/{claim.id}?q=Binh", json={"patient_name": "Tran Thi Binh"})
+        client.patch(
+            f"/claims/{claim.id}?q=Binh", json={"version": 1, "patient_name": "Tran Thi Binh"}
+        )
         client.get("/claims/NguyenVanAn")  # tên bị gõ vào URL
 
     # Chỉ xét log của app; log của thư viện test (httpx) ghi cả URL nhưng không chạy trên server.

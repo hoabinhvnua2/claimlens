@@ -23,7 +23,7 @@ export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
   const [confirming, setConfirming] = useState<Decision | null>(null);
   const askedAt = useRef(0); // lúc bước xác nhận hiện ra; không vẽ lên màn hình nên dùng ref
   const decide = useClaimMutation(claim.id, (decision: Decision) =>
-    decideClaim(claim.id, decision, note),
+    decideClaim(claim, decision, note),
   );
 
   function ask(decision: Decision) {
@@ -33,7 +33,8 @@ export function DecisionPanel({ claim, note, onNoteChange, blocked }: Props) {
 
   function confirm(decision: Decision) {
     if (performance.now() - askedAt.current < DOUBLE_CLICK_MS) return;
-    decide.mutate(decision);
+    // Lỗi thì quay về bước chọn: hồ sơ có thể vừa đổi, phải xem lại trước khi xác nhận.
+    decide.mutate(decision, { onError: () => setConfirming(null) });
   }
 
   if (claim.decision) {
