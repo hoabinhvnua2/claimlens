@@ -1,0 +1,341 @@
+[
+  {
+    "id": "hoso_01",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_01.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 7880000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_02",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_02.json",
+    "expect": {
+      "recommendation": "needs_more_info",
+      "payout_vnd": null,
+      "excluded": [
+        4
+      ],
+      "articles": [
+        13
+      ]
+    },
+    "note": "Tổng in trên giấy lệch tổng các dòng. Suất ăn bị loại."
+  },
+  {
+    "id": "hoso_03",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_03.json",
+    "expect": {
+      "recommendation": "needs_more_info",
+      "payout_vnd": null,
+      "excluded": [
+        1
+      ],
+      "articles": [
+        11
+      ]
+    },
+    "note": "Thiếu ngày ra viện. Giường dịch vụ theo yêu cầu bị loại."
+  },
+  {
+    "id": "hoso_04",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_04.json",
+    "expect": {
+      "recommendation": "needs_more_info",
+      "payout_vnd": null,
+      "excluded": [
+        3
+      ],
+      "articles": [
+        15
+      ]
+    },
+    "note": "Ngày ra viện trước ngày vào. Giấy tờ hành chính bị loại."
+  },
+  {
+    "id": "hoso_05",
+    "policy_id": "P-002",
+    "sample": "expected/hoso_05.json",
+    "expect": {
+      "recommendation": "reject",
+      "payout_vnd": 0,
+      "excluded": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41
+      ],
+      "articles": [
+        8
+      ]
+    },
+    "note": "CẦN SOÁT: sinh mổ không ghi biến chứng. 'Cần bổ sung' cũng có người chọn."
+  },
+  {
+    "id": "hoso_06",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_06.json",
+    "expect": {
+      "recommendation": "needs_more_info",
+      "payout_vnd": null,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "Thiếu tên người bệnh."
+  },
+  {
+    "id": "hoso_07",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_07.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 3588000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_08",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_08.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 11400000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "CẦN SOÁT: giấy có phần BHYT đã trả nhưng dữ liệu trích xuất không tách, agent không thấy."
+  },
+  {
+    "id": "hoso_09",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_09.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 3908000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "CẦN SOÁT: suy nhược cơ thể, nằm viện 28 ngày."
+  },
+  {
+    "id": "hoso_10",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_10.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 3040000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "CẦN SOÁT: tiền giường 2.000.000 coi là giường tiêu chuẩn."
+  },
+  {
+    "id": "hoso_11",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_11.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 3800000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_12",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_12.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 14216000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_13",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_13.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 920000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_14",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_14.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 9452000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_15",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_15.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 2776000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_16",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_16.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 1480000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": ""
+  },
+  {
+    "id": "hoso_17",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_17.json",
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 3424000,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "Dòng giảm trừ số âm vẫn nằm trong tổng."
+  },
+  {
+    "id": "hoso_18",
+    "policy_id": "P-001",
+    "sample": "expected/hoso_18.json",
+    "expect": {
+      "recommendation": "needs_more_info",
+      "payout_vnd": null,
+      "excluded": [],
+      "articles": []
+    },
+    "note": "Thiếu ngày vào viện, chẩn đoán, tổng."
+  },
+  {
+    "id": "bien_chung_thai_san",
+    "policy_id": "P-002",
+    "claim": {
+      "patient_name": "Tran Thi Mau",
+      "hospital": "Bệnh viện Mẫu",
+      "admission_date": "2026-11-10",
+      "discharge_date": "2026-11-12",
+      "diagnosis": "Băng huyết sau sinh",
+      "total_vnd": 4000000,
+      "line_items": [
+        {
+          "description": "Thủ thuật cầm máu sau sinh",
+          "amount_vnd": 2500000
+        },
+        {
+          "description": "Truyền máu",
+          "amount_vnd": 900000
+        },
+        {
+          "description": "Tiền giường 2 ngày",
+          "amount_vnd": 600000
+        }
+      ]
+    },
+    "expect": {
+      "recommendation": "approve",
+      "payout_vnd": 4000000,
+      "excluded": [],
+      "articles": [
+        9
+      ]
+    },
+    "note": "Ngoại lệ biến chứng thai sản (Điều 2, Điều 9)."
+  },
+  {
+    "id": "thoi_gian_cho",
+    "policy_id": "P-001",
+    "claim": {
+      "patient_name": "Le Van Mau",
+      "hospital": "Bệnh viện Mẫu",
+      "admission_date": "2025-01-10",
+      "discharge_date": "2025-01-13",
+      "diagnosis": "Viêm phế quản cấp",
+      "total_vnd": 2000000,
+      "line_items": [
+        {
+          "description": "Tiền giường 3 ngày",
+          "amount_vnd": 1200000
+        },
+        {
+          "description": "Thuốc",
+          "amount_vnd": 800000
+        }
+      ]
+    },
+    "expect": {
+      "recommendation": "reject",
+      "payout_vnd": null,
+      "excluded": null,
+      "articles": [
+        9
+      ]
+    },
+    "note": "Nhập viện ngày thứ 9 sau khi hợp đồng hiệu lực (chờ 30 ngày). Không chấm số tiền và dòng loại."
+  }
+]
