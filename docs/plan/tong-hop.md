@@ -70,7 +70,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 - 🟡 10. Màn hình duyệt: đã làm và thử trên trình duyệt, **chờ bạn tải `hoso_02` thật và trả lời câu hỏi ôn**
 - 🟡 11. Agent: đã làm, chạy thật `hoso_01`, `02`, `05` (mỗi hồ sơ một lần), **chờ bạn xem khung đề xuất trên trình duyệt và trả lời câu hỏi ôn**
-- ⬜ 19. RAG trong agent
+- 🟡 19. RAG trong agent: đã làm và đo (`docs/ket-qua-rag-agent.md`, mỗi ô một lần), **chờ bạn xem khung đề xuất trên trình duyệt và trả lời câu hỏi ôn**
 - ⬜ 20. Đánh giá agent
 
 ### Chặng 5. Hoàn thiện

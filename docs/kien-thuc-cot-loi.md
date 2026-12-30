@@ -151,6 +151,93 @@ Tra hợp đồng: điều khoản → [5. cắt và index] → [6. tìm] → [7
 - File: `tools.py`, `agent.py`.
 - Tự hỏi: vì sao mỗi lượt sau tốn nhiều token vào hơn lượt trước?
 
+## 11. RAG trong agent: loại trừ phải có nguồn
+
+### Ba khái niệm
+
+| Khái niệm | Là gì | Trong ClaimLens |
+| --- | --- | --- |
+| Grounding | Model chỉ kết luận từ đoạn văn đã đưa cho nó, không dựa vào trí nhớ | Chỉ loại trừ khi có Điều làm căn cứ |
+| Citation | Kết luận kèm nguồn để người khác soát | Mỗi dòng bị loại kèm số Điều |
+| Agentic retrieval | Model tự quyết tìm gì, tìm mấy lần | Tool `search_policy` |
+
+RAG kiểu thường: code tìm một lần rồi nhét kết quả vào prompt. Agentic: model đọc kết quả, thấy
+thiếu thì tìm tiếp (gặp ngoại lệ thì đi tìm định nghĩa).
+
+### Luồng chạy
+
+1. `get_claim` lấy hồ sơ; `get_policy` chỉ còn trả số liệu tiền.
+2. `search_policy` nhận 1 đến 6 câu, embed chung **một request** (đỡ dính giới hạn của Voyage). Mỗi
+   câu lấy 5 Điều, bỏ Điều trùng.
+3. `calculate_payout` nhận id các dòng bị loại; code tính tiền.
+4. `submit_proposal` kèm `citations: [{article, item_ids}]`. `item_ids` để rỗng nếu Điều đó không
+   loại dòng nào.
+5. `check_proposal` kiểm tra; đạt thì lưu audit log, màn hình hiện số và tên Điều.
+
+### Trích dẫn bịa bị chặn như nào
+
+Code giữ danh sách những Điều model **đã thật sự được đọc**, rồi so từng trích dẫn với nó.
+
+Ghi lại mỗi lần tìm (giống `Map<number, string>` của TypeScript, do code điền từ database):
+
+```python
+found |= {a["article"]: a["title"] for a in output["articles"]}
+```
+
+So lúc nộp đề xuất (phép trừ tập hợp, giống `cited.filter(n => !seen.has(n))`):
+
+```python
+if invented := sorted({c.article for c in citations} - seen.keys()):
+    raise ClaimError(f"Điều {invented} không có trong kết quả search_policy bạn đã đọc")
+```
+
+Lỗi đi về model dưới dạng `tool_result` có `is_error: true`; model phải nộp lại. Hết 8 lượt mà chưa
+đạt thì API trả 502, không lưu đề xuất nào.
+
+**`seen` khác `found`:** `seen` là bản chụp `found` ở đầu mỗi lượt. Model gọi tìm kiếm và nộp đề
+xuất trong cùng một lượt thì chưa đọc kết quả, nên đoán trúng số Điều cũng không được tính.
+
+`check_proposal` từ chối khi:
+
+| Trường hợp | Áp dụng cho |
+| --- | --- |
+| Số Điều không nằm trong những Điều đã đọc | mọi đề xuất |
+| Dòng bị loại không có Điều nào | mọi đề xuất |
+| Trích dẫn cho một dòng không bị loại | mọi đề xuất |
+| Chưa đọc điều khoản nào | `approve`, `reject` |
+
+Tiêu đề Điều hiện cho người duyệt lấy từ database, không lấy từ chữ model viết.
+
+**Không chặn được:**
+- Điều có thật, đã đọc, nhưng không liên quan hoặc bị hiểu sai.
+- Số Điều viết trong câu `reason`: code chỉ kiểm `citations`.
+- Loại trừ bị bỏ sót vì tìm không ra Điều, hoặc model không để ý.
+
+**Đã kiểm đến đâu:** chặn số Điều bịa mới chứng minh bằng client giả
+(`test_guardrail_refuses_bad_citations`; tắt `check_citations` thì test hỏng). Khi chạy thật, model
+bị từ chối vì ghi thừa `item_ids` và vì gửi quá 6 câu tìm; chưa thấy lần nào bị từ chối vì bịa số
+Điều.
+
+### Đã đo (30/12/2026, Haiku, mỗi ô một lần)
+
+| | Toàn bộ điều khoản trong prompt | RAG |
+| --- | --- | --- |
+| Token vào, 4 hồ sơ | 61.545 | 74.331 |
+| USD | 0,0103 | 0,0113 |
+| Thời gian | 50,3 giây | 50,0 giây |
+
+- Hợp đồng ngắn (15 đến 21 Điều) thì RAG **không** rẻ hơn.
+- Ngoại lệ biến chứng thai sản được đọc đúng ở cả hai cách.
+- Chi tiết từng hồ sơ: `docs/ket-qua-rag-agent.md`.
+- Sau lần đo đã thêm mô tả cho `item_ids`; **chưa đo lại** xem số lần bị từ chối có giảm không.
+
+### Còn hở
+
+- Bảng `policy` không có ngày hiệu lực, nên không ai kiểm được thời gian chờ. Model lúc đòi bổ sung,
+  lúc vẫn đề xuất duyệt.
+- Người duyệt thấy số và tên Điều, chưa đọc được nội dung trên màn hình.
+- File: `tools.py`, `agent.py`, `retrieval.py`.
+
 ## Hỏi đáp ôn tập
 
 Thử tự trả lời trước khi đọc đáp án. Thứ tự theo lộ trình học. Bài 15 chưa làm nên chưa có ở đây.
@@ -325,6 +412,34 @@ tiền. Nhưng model vẫn là bên chọn dòng loại trừ, nên nó có th�
 tiền đề xuất cao lên. Chỗ đó chỉ còn người duyệt chặn. Chưa thử với model thật bằng tài liệu có
 câu cài.
 
+### Bài 19. RAG trong agent
+
+**Trích dẫn đúng số Điều có đảm bảo kết luận đúng không?**
+Không. Code chỉ bảo đảm Điều đó có thật và model đã đọc. Model vẫn có thể chọn Điều không liên quan,
+đọc sai, hoặc bỏ qua ngoại lệ. Ví dụ trích Điều loại trừ suất ăn cho khoản dinh dưỡng truyền tĩnh
+mạch mà quên Điều ngoại lệ đứng ngay sau. Trích dẫn giúp người duyệt **soát nhanh**, không thay được
+việc soát.
+
+**So với đưa toàn bộ điều khoản vào prompt, RAG được và mất gì?**
+
+| | Toàn bộ điều khoản | RAG |
+| --- | --- | --- |
+| Sót điều khoản | Không sót khi đưa vào | Tìm không ra thì model không biết Điều đó tồn tại |
+| Hợp đồng dài | Token tăng theo độ dài | Token gần như không phụ thuộc độ dài (chưa đo) |
+| Hợp đồng ngắn | Đơn giản và rẻ hơn (đã đo) | Thêm lượt gọi, thêm dịch vụ embedding có thể lỗi |
+| Soát lại | Không biết model đã dựa vào đâu nếu không bắt trích dẫn | Biết đã tìm câu gì, đọc Điều nào |
+
+Với hai hợp đồng của dự án, nhét cả hợp đồng vào prompt là đủ. RAG đáng dùng khi hợp đồng dài hàng
+trăm Điều, hoặc để học cách làm.
+
+**Trích dẫn bịa bị chặn như nào?**
+So số Điều model nộp với danh sách Điều nó đã nhận từ `search_policy` ở các lượt trước. Dư số nào
+thì từ chối và gửi lỗi cho model. Xem mục 11.
+
+**Vì sao bỏ danh sách `exclusions` khỏi `get_policy`?**
+Database chỉ có 3 khoản cho P-001 trong khi văn bản có 6 Điều loại trừ. Hai nguồn lệch nhau thì model
+dễ tin danh sách ngắn và bỏ qua phần còn lại. Một nguồn duy nhất, khoản nào cũng gắn số Điều.
+
 ## Chưa làm
 
-RAG trong agent (19), eval agent (20), MCP (12), CI (13), memory (14), vận hành (21).
+Eval agent (20), MCP (12), CI (13), memory (14), vận hành (21).
