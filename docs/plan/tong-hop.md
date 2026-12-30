@@ -1,6 +1,6 @@
 # Tổng hợp tiến độ ClaimLens
 
-Cập nhật: 29/12/2026. Nội dung từng bài xem ở [README.md](README.md).
+Cập nhật: 30/12/2026. Nội dung từng bài xem ở [README.md](README.md).
 
 ✅ đã xong và đã kiểm tra · 🟡 đang làm · ⬜ chưa làm
 
@@ -69,7 +69,7 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 ### Chặng 4. Giao diện và agent
 
 - 🟡 10. Màn hình duyệt: đã làm và thử trên trình duyệt, **chờ bạn tải `hoso_02` thật và trả lời câu hỏi ôn**
-- ⬜ 11. Agent
+- 🟡 11. Agent: đã làm, chạy thật `hoso_01`, `02`, `05` (mỗi hồ sơ một lần), **chờ bạn xem khung đề xuất trên trình duyệt và trả lời câu hỏi ôn**
 - ⬜ 19. RAG trong agent
 - ⬜ 20. Đánh giá agent
 
