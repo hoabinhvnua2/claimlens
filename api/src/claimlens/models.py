@@ -46,6 +46,7 @@ class Policy(SQLModel, table=True):
     coverage_percent: int
     annual_limit_vnd: int = Field(sa_type=BigInteger)
     used_vnd: int = Field(default=0, sa_type=BigInteger)
+    effective_date: date | None = None  # mốc tính thời gian chờ; None là chưa biết
     exclusions: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
 
 

@@ -79,7 +79,19 @@ def get_policy(session: Session, policy_id: str) -> dict[str, Any]:
         raise ClaimError(f"Không có hợp đồng {policy_id}")
     # Bỏ danh sách loại trừ ngắn trong database: nó thiếu so với văn bản hợp đồng. Loại trừ chỉ
     # lấy từ search_policy, để khoản nào cũng gắn với một số Điều.
-    return policy.model_dump(exclude={"exclusions"})
+    # mode="json": đổi ngày thành chuỗi "2025-01-01", vì json.dumps không hiểu kiểu date.
+    return policy.model_dump(mode="json", exclude={"exclusions"})
+
+
+def policy_of_claim(session: Session, claim_id: int) -> dict[str, Any]:
+    """Hợp đồng của hồ sơ, kèm số ngày từ lúc hiệu lực đến lúc nhập viện do CODE tính."""
+    claim = find_claim(session, claim_id)
+    result = get_policy(session, policy_id_of(session, claim_id))
+    effective = session.get_one(Policy, claim.policy_id).effective_date
+    if effective and claim.admission_date:
+        # Trừ hai date cho ra timedelta; .days là số ngày.
+        result["days_from_effective_to_admission"] = (claim.admission_date - effective).days
+    return result
 
 
 def search_clauses(
@@ -183,7 +195,8 @@ TOOLS = [
     ),
     tool_schema(
         "get_policy",
-        "Lấy mức khấu trừ, tỷ lệ chi trả và hạn mức của hợp đồng của hồ sơ.",
+        "Lấy mức khấu trừ, tỷ lệ chi trả, hạn mức, ngày hiệu lực của hợp đồng của hồ sơ, "
+        "và số ngày từ ngày hiệu lực đến ngày nhập viện.",
     ),
     tool_schema(
         "search_policy",
@@ -216,7 +229,7 @@ def run_tool(
             return get_claim(session, claim_id)
         if name == "get_policy":
             NoArgs.model_validate(arguments)
-            return get_policy(session, policy_id_of(session, claim_id))
+            return policy_of_claim(session, claim_id)
         if name == "search_policy":
             search = SearchArgs.model_validate(arguments)
             return search_clauses(session, embedder, claim_id, search.queries)

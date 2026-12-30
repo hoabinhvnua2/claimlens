@@ -27,6 +27,7 @@ def add_policy(session: Session, **changes: Any) -> Policy:
         "coverage_percent": 80,
         "annual_limit_vnd": 50_000_000,
         "exclusions": ["Suất ăn"],
+        "effective_date": date(2025, 1, 1),
     }
     policy = Policy(**(values | changes))  # "|" gộp hai dict, bên phải thắng
     session.add(policy)
@@ -206,3 +207,14 @@ def test_the_short_exclusion_list_is_not_given_to_the_model(session: Session) ->
     add_policy(session)
 
     assert "exclusions" not in get_policy(session, "P-TEST")
+
+
+def test_code_counts_the_days_from_the_policy_start(session: Session) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01, admission_date=date(2025, 1, 11))
+    assert claim.id is not None
+
+    result = run_tool(session, FakeEmbedder(), claim.id, "get_policy", {})
+
+    assert result["effective_date"] == "2025-01-01"
+    assert result["days_from_effective_to_admission"] == 10

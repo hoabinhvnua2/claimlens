@@ -25,6 +25,7 @@
 import json
 import logging
 from collections.abc import Callable
+from datetime import date
 from typing import Any, Literal
 
 from anthropic import Anthropic
@@ -36,7 +37,14 @@ from claimlens.config import Settings
 from claimlens.embeddings import Embedder
 from claimlens.errors import ClaimError, StaleClaimError
 from claimlens.masking import mask_name_in_text
-from claimlens.models import AuditLog, CitedClause, Claim, ClaimStatus, ExcludedItem
+from claimlens.models import (
+    AuditLog,
+    CitedClause,
+    Claim,
+    ClaimStatus,
+    ExcludedItem,
+    Policy,
+)
 from claimlens.retrieval import policy_clauses
 from claimlens.tools import TOOLS, find_claim, get_claim, policy_id_of, run_tool, tool_schema
 
@@ -51,6 +59,7 @@ Bạn là trợ lý thẩm định bồi thường bảo hiểm. Bạn chỉ đ�
 1. Gọi get_claim và get_policy.
 2. Gọi search_policy để tìm điều khoản liên quan đến chẩn đoán và các dòng chi phí. Gặp điều khoản
    dẫn sang ngoại lệ hoặc định nghĩa chưa thấy thì tìm thêm.
+   Luôn tìm cả điều khoản thời gian chờ và đối chiếu với days_from_effective_to_admission.
 3. Đối chiếu từng dòng chi phí với điều khoản tìm được, kể cả ngoại lệ. Chỉ loại trừ khi có điều
    khoản làm căn cứ, không dựa vào hiểu biết chung về bảo hiểm.
 4. Gọi calculate_payout với id các dòng bị loại trừ. Không tự tính tiền.
@@ -139,16 +148,22 @@ def check_proposal(
     proposal: Proposal,
     payout: dict[str, Any] | None,
     seen: dict[int, str],  # số Điều -> tiêu đề, chỉ những Điều model ĐÃ ĐỌC
+    effective_date: date | None,  # của hợp đồng
 ) -> None:
     """Điều kiện code tự giữ, không phó mặc cho prompt."""
     if proposal.recommendation == "approve":
-        check_approval(claim, payout)
+        check_approval(claim, payout, effective_date)
     if proposal.recommendation != "needs_more_info" and not seen:
         raise ClaimError("Phải gọi search_policy và đọc kết quả trước khi duyệt hoặc từ chối")
     check_citations(proposal.citations, payout, seen)
 
 
-def check_approval(claim: Claim, payout: dict[str, Any] | None) -> None:
+def check_approval(
+    claim: Claim, payout: dict[str, Any] | None, effective_date: date | None
+) -> None:
+    # Không biết ngày hiệu lực thì không ai kiểm được thời gian chờ.
+    if effective_date is None:
+        raise ClaimError("Hợp đồng chưa có ngày hiệu lực, không được đề xuất duyệt")
     if claim.warnings:
         raise ClaimError("Hồ sơ còn cảnh báo, không được đề xuất duyệt")
     if payout is None:
@@ -242,7 +257,9 @@ def assess_claim(
                 if call.name == "submit_proposal":
                     proposal = parse_proposal(arguments)
                     check_unchanged(session, claim, version)
-                    check_proposal(claim, proposal, payout, seen)
+                    policy = session.get(Policy, claim.policy_id)
+                    effective = policy.effective_date if policy else None
+                    check_proposal(claim, proposal, payout, seen, effective)
                     steps.append(Step(tool=call.name, input=arguments, ok=True))
                     assessment = Assessment(
                         recommendation=proposal.recommendation,

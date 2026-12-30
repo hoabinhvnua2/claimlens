@@ -313,3 +313,12 @@ def test_full_policy_mode_puts_every_clause_in_the_prompt(session: Session) -> N
     assert "Không chi trả suất ăn" in ai.requests[0]["system"]
     assert "search_policy" not in [tool["name"] for tool in ai.requests[0]["tools"]]
     assert [clause.article for clause in result.clauses] == [2]
+
+
+def test_guardrail_refuses_approval_without_an_effective_date(session: Session) -> None:
+    add_policy(session, effective_date=None)
+    claim = add_claim(session, HOSO_01)
+    ai = ScriptedAI([SEARCH], [payout()], [submit("approve")], [submit("needs_more_info")])
+
+    assert run(session, ai, claim).recommendation == "needs_more_info"
+    assert "ngày hiệu lực" in last_result(ai)["content"]

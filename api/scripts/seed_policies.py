@@ -5,6 +5,8 @@
 # - Mạnh: chạy lại nhiều lần không trùng. Yếu: mỗi dòng thêm một câu SELECT, chậm nếu dữ liệu lớn.
 # - Vì sao ở đây: chỉ có hai hợp đồng.
 
+from datetime import date
+
 from sqlmodel import Session
 
 from claimlens.db import engine
@@ -13,6 +15,7 @@ from claimlens.models import Policy
 POLICIES = [
     Policy(
         id="P-001",
+        effective_date=date(2025, 1, 1),
         deductible_vnd=500_000,
         coverage_percent=80,
         annual_limit_vnd=50_000_000,
@@ -20,6 +23,7 @@ POLICIES = [
     ),
     Policy(
         id="P-002",
+        effective_date=date(2025, 1, 1),
         deductible_vnd=0,
         coverage_percent=100,
         annual_limit_vnd=20_000_000,
