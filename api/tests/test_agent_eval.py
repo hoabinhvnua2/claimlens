@@ -12,10 +12,14 @@ from test_agent import SEARCH, ScriptedAI, payout, submit
 from test_retrieval import FakeEmbedder
 from test_tools import add_clauses, add_policy, ids_of
 
+from claimlens.agent import Assessment
 from claimlens.agent_eval import (
+    GATE_CASES,
     CachedEmbedder,
     Case,
+    Run,
     build_claim,
+    gate_problems,
     load_cases,
     passed,
     report,
@@ -27,6 +31,7 @@ from claimlens.errors import ClaimError
 from claimlens.judge import Verdict, judge, with_policy
 from claimlens.models import Policy
 from claimlens.tools import calculate_payout
+from claimlens.usage import short_hash
 
 SAMPLES = Path(__file__).parents[2] / "samples"
 CASES = {case.id: case for case in load_cases(SAMPLES)}
@@ -44,6 +49,7 @@ def add_real_policies(session: Session) -> None:
     )
 
 
+# Chạy một lần cho mỗi tình huống trong agent_cases.json; ids lấy tên tình huống để dễ tìm ca sai.
 @pytest.mark.parametrize("case", CASES.values(), ids=list(CASES))
 def test_expected_answers_agree_with_the_payout_code(session: Session, case: Case) -> None:
     """Đáp án soạn tay phải khớp phép tính của code, nếu không là đáp án sai."""
@@ -105,6 +111,77 @@ def test_agent_failure_is_recorded_not_raised(session: Session) -> None:
     assert run.grades["payout"] is False
 
 
+def gate_run(case_id: str, answer: str | None, ok: bool = True) -> Run:
+    """Một lần chạy giả. answer=None: agent không ra đề xuất."""
+    # model_construct: tạo object mà KHÔNG kiểm tra, nên chỉ cần điền trường mà gate đọc tới.
+    assessment = Assessment.model_construct(recommendation=answer) if answer else None  # type: ignore[arg-type]
+    return Run(
+        case_id=case_id,
+        number=1,
+        claim={},
+        assessment=assessment,
+        error=None if answer else "ClaimError",
+        seconds=1,
+        grades={"recommendation": ok},
+    )
+
+
+def test_gate_allows_three_failures_but_not_four() -> None:
+    cases = [CASES[name] for name in GATE_CASES]
+    good = gate_run("hoso_01", "approve")
+    cautious = gate_run("hoso_01", "needs_more_info", ok=False)
+    no_answer = gate_run("hoso_01", None, ok=False)
+
+    assert gate_problems(cases, [good] * 12 + [cautious] * 3) == []
+    [problem] = gate_problems(cases, [good] * 11 + [cautious] * 3 + [no_answer])
+    assert "sai 4 lần" in problem and "1 lần không ra đề xuất" in problem
+
+
+def test_gate_refuses_a_single_wrong_approval() -> None:
+    cases = [CASES[name] for name in GATE_CASES]
+    runs = [gate_run("hoso_01", "approve")] * 14 + [gate_run("hoso_05", "approve", ok=False)]
+
+    assert gate_problems(cases, runs) == ["đề xuất duyệt sai: hoso_05"]
+
+
+def test_gate_refuses_a_case_that_always_fails() -> None:
+    cases = [CASES[name] for name in GATE_CASES]
+    good = gate_run("hoso_01", "approve")
+    wrong = gate_run("hoso_02", "needs_more_info", ok=False)
+    right = gate_run("hoso_02", "needs_more_info")
+
+    assert gate_problems(cases, [good] * 12 + [wrong] * 3) == ["sai ở mọi lần: hoso_02"]
+    assert gate_problems(cases, [good] * 12 + [wrong, wrong, right]) == []
+    assert gate_problems(cases, [wrong, wrong]) == []  # chưa chạy đủ 3 lần
+
+
+def test_gate_cases_cover_every_recommendation() -> None:
+    # CASES[name] báo lỗi nếu ai đó đổi tên tình huống mà quên sửa GATE_CASES.
+    answers = {CASES[name].expect.recommendation for name in GATE_CASES}
+
+    assert answers == {"approve", "reject", "needs_more_info"}
+
+
+def test_another_prompt_can_be_evaluated(session: Session) -> None:
+    ai = ScriptedAI([submit("needs_more_info")])
+    add_real_policies(session)
+
+    run = run_case(
+        session,
+        ai,  # type: ignore[arg-type]
+        FakeEmbedder(),
+        Settings(),
+        CASES["hoso_01"],
+        SAMPLES,
+        1,
+        system_prompt="Prompt khác",
+    )
+
+    assert ai.requests[0]["system"] == "Prompt khác"
+    text = report([CASES["hoso_01"]], [run], Settings(), "2026-12-31", "Prompt khác")
+    assert f"prompt: `{short_hash('Prompt khác')}`" in text
+
+
 def test_nothing_survives_a_rolled_back_session(engine: Engine) -> None:
     with rolled_back_session(engine) as session:
         add_policy(session, id="P-TEMP")
@@ -119,6 +196,7 @@ def test_embedder_reuses_vectors_and_waits_on_429() -> None:
     calls: list[list[str]] = []
     waits: list[float] = []
 
+    # Class viết ngay trong test vì chỉ dùng ở đây. Lần gọi đầu bị 429, các lần sau bình thường.
     class Limited(FakeEmbedder):
         def embed(self, texts, input_type):  # type: ignore[no-untyped-def]
             calls.append(texts)
@@ -127,6 +205,7 @@ def test_embedder_reuses_vectors_and_waits_on_429() -> None:
                 raise httpx.HTTPStatusError("429", request=request, response=response)
             return super().embed(texts, input_type)
 
+    # Thay hàm chờ bằng waits.append: test ghi lại "định chờ 30 giây" chứ không chờ thật.
     embedder = CachedEmbedder(Limited(), wait=waits.append)
 
     first = embedder.embed(["a", "b"], "query")

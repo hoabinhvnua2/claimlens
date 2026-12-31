@@ -9,6 +9,16 @@
 # - Vì sao ở đây: để hiểu tool use từ gốc nên tự viết. Cách khác: tool runner của SDK (lo vòng
 #   lặp giúp, đang beta) hoặc Claude Managed Agents (Anthropic chạy vòng lặp trên máy của họ).
 #
+# KHÁI NIỆM: prompt caching
+# - Là gì: Anthropic nhớ tạm phần ĐẦU của prompt trong 5 phút. Request sau có phần đầu giống hệt
+#   thì phần đó được đọc lại với giá rẻ. Gần giống cache của CDN, nhưng khớp theo tiền tố.
+# - Mạnh: đọc cache của Haiku chỉ tốn 10% giá. Yếu: lần ghi tốn 125%; đổi một ký tự ở đầu là mất
+#   cache phía sau, nên đừng nhét ngày giờ hay số hồ sơ vào system prompt.
+# - Khi nào dùng: nhiều request chung một đoạn đầu dài (Haiku 5.5: ít nhất 512 token). Gọi một lần
+#   rồi thôi thì lỗ.
+# - Vì sao ở đây: mỗi bước gửi lại toàn bộ hội thoại cũ rồi thêm vào CUỐI. Cách khác: tự đặt mốc
+#   cache vào từng khối; ở đây dùng chế độ tự động, API tự dời mốc theo hội thoại.
+#
 # KHÁI NIỆM: guardrail
 # - Là gì: điều kiện CODE kiểm tra trước khi nhận kết quả của model, giống Guard của NestJS.
 # - Mạnh: không lời nào trong tài liệu "thuyết phục" được code. Yếu: chỉ chặn được điều viết
@@ -28,7 +38,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any, Literal
 
-from anthropic import Anthropic
+from anthropic import Anthropic, omit
 from anthropic.types.beta import BetaMessageParam, BetaToolResultBlockParam, BetaToolUseBlock
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlmodel import Session
@@ -47,6 +57,7 @@ from claimlens.models import (
 )
 from claimlens.retrieval import policy_clauses
 from claimlens.tools import TOOLS, find_claim, get_claim, policy_id_of, run_tool, tool_schema
+from claimlens.usage import TrackedEmbedder, short_hash, track
 
 logger = logging.getLogger(__name__)
 
@@ -139,8 +150,11 @@ class Assessment(Proposal):
     steps: list[Step]
     version: int  # bản hồ sơ đã đánh giá; hồ sơ sửa sau đó thì đề xuất này đã cũ
     model: str
-    input_tokens: int
+    input_tokens: int  # không gồm phần ghi và đọc cache
     output_tokens: int
+    # Mặc định 0 để đọc được các đề xuất ghi trước khi có cache.
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
 
 
 def check_proposal(
@@ -194,6 +208,7 @@ def assess_claim(
     # Hàm được gọi với từng message mới, để script in ra cho người học xem.
     trace: Callable[[BetaMessageParam], None] = lambda message: None,
     full_policy: bool = False,  # True: nhét cả hợp đồng vào prompt thay cho search_policy
+    system_prompt: str = SYSTEM_PROMPT,  # chỉ eval truyền prompt khác vào để so sánh
 ) -> Assessment:
     """Chạy agent cho một hồ sơ và ghi đề xuất vào audit log. Không đổi gì trên hồ sơ."""
     claim = find_claim(session, claim_id)
@@ -211,29 +226,45 @@ def assess_claim(
     steps: list[Step] = []
     payout: dict[str, Any] | None = None  # kết quả calculate_payout gần nhất
     found: dict[int, str] = {}  # mọi Điều search_policy đã trả về: số -> tiêu đề
-    input_tokens = output_tokens = 0
+    input_tokens = output_tokens = cache_write = cache_read = 0
 
-    system = SYSTEM_PROMPT
+    system = system_prompt
     tools = [*TOOLS, SUBMIT]
+    embedder = TrackedEmbedder(embedder, session, claim_id)
     if full_policy:
         clauses = policy_clauses(session, policy_id_of(session, claim_id))
         found = {clause.article: clause.title for clause in clauses}
         system += FULL_POLICY_NOTE + "\n\n".join(clause.content for clause in clauses)
         tools = [tool for tool in tools if tool["name"] != "search_policy"]
 
+    prompt = short_hash(system)
     for _ in range(MAX_STEPS):
-        response = client.beta.messages.create(
-            model=settings.agent_model,
-            max_tokens=MAX_TOKENS,
-            system=system,
-            tools=tools,
-            output_config={"effort": settings.claude_effort},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            messages=messages,
-        )
+        # Mỗi bước là một lần trả tiền nên ghi một dòng riêng, kể cả khi agent bỏ cuộc giữa chừng.
+        with track(session, claim_id, "agent", settings.agent_model, prompt) as call:
+            response = client.beta.messages.create(
+                model=settings.agent_model,
+                max_tokens=MAX_TOKENS,
+                system=system,
+                tools=tools,
+                output_config={"effort": settings.claude_effort},
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                messages=messages,
+                # omit: coi như không truyền tham số này (None thì SDK gửi null đi).
+                cache_control={"type": "ephemeral"} if settings.agent_prompt_cache else omit,
+            )
+            call.model = response.model  # có thể là model dự phòng
+            call.input_tokens = response.usage.input_tokens
+            call.output_tokens = response.usage.output_tokens
+            # "or 0": API có thể trả None khi không dùng cache.
+            call.cache_write_tokens = response.usage.cache_creation_input_tokens or 0
+            call.cache_read_tokens = response.usage.cache_read_input_tokens or 0
+            if response.stop_reason not in ("end_turn", "tool_use"):
+                call.error = f"stop_reason={response.stop_reason}"
         input_tokens += response.usage.input_tokens
         output_tokens += response.usage.output_tokens
+        cache_write += response.usage.cache_creation_input_tokens or 0
+        cache_read += response.usage.cache_read_input_tokens or 0
         # Gửi lại NGUYÊN content, kể cả khối suy nghĩ: API đòi đúng như model đã trả.
         add({"role": "assistant", "content": response.content})
 
@@ -249,18 +280,18 @@ def assess_claim(
         # là model chưa đọc kết quả, nên không được trích.
         seen = dict(found)
         calls = [block for block in response.content if isinstance(block, BetaToolUseBlock)]
-        for call in calls:
+        for tool_call in calls:
             # Model có thể xin nhiều tool một lượt; mỗi lời gọi phải có đúng một kết quả.
-            result: BetaToolResultBlockParam = {"type": "tool_result", "tool_use_id": call.id}
-            arguments = dict(call.input)
+            result: BetaToolResultBlockParam = {"type": "tool_result", "tool_use_id": tool_call.id}
+            arguments = dict(tool_call.input)
             try:
-                if call.name == "submit_proposal":
+                if tool_call.name == "submit_proposal":
                     proposal = parse_proposal(arguments)
                     check_unchanged(session, claim, version)
                     policy = session.get(Policy, claim.policy_id)
                     effective = policy.effective_date if policy else None
                     check_proposal(claim, proposal, payout, seen, effective)
-                    steps.append(Step(tool=call.name, input=arguments, ok=True))
+                    steps.append(Step(tool=tool_call.name, input=arguments, ok=True))
                     assessment = Assessment(
                         recommendation=proposal.recommendation,
                         # Model chỉ thấy tên đã che; che lại lần nữa cho chắc.
@@ -274,14 +305,16 @@ def assess_claim(
                         model=response.model,
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
+                        cache_write_tokens=cache_write,
+                        cache_read_tokens=cache_read,
                     )
                     save(session, claim_id, assessment)
                     return assessment
 
-                output = run_tool(session, embedder, claim_id, call.name, arguments)
-                if call.name == "calculate_payout":
+                output = run_tool(session, embedder, claim_id, tool_call.name, arguments)
+                if tool_call.name == "calculate_payout":
                     payout = output
-                elif call.name == "search_policy":
+                elif tool_call.name == "search_policy":
                     found |= {a["article"]: a["title"] for a in output["articles"]}
                 # ensure_ascii=False: giữ tiếng Việt, không đổi thành \uXXXX tốn token.
                 result["content"] = json.dumps(output, ensure_ascii=False)
@@ -293,8 +326,8 @@ def assess_claim(
                 result["is_error"] = True
                 ok = False
             results.append(result)
-            steps.append(Step(tool=call.name, input=arguments, ok=ok))
-            logger.info("claim %s: agent gọi %s, ok=%s", claim_id, call.name, ok)
+            steps.append(Step(tool=tool_call.name, input=arguments, ok=ok))
+            logger.info("claim %s: agent gọi %s, ok=%s", claim_id, tool_call.name, ok)
         # Mọi kết quả của một lượt nằm chung MỘT message.
         add({"role": "user", "content": results})
 

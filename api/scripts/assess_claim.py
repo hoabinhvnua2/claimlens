@@ -22,7 +22,7 @@ from claimlens.config import get_settings
 from claimlens.db import engine
 from claimlens.embeddings import get_embedder
 from claimlens.errors import ClaimError
-from claimlens.evaluation import PRICES
+from claimlens.pricing import cost_usd
 
 
 def show(message: BetaMessageParam) -> None:
@@ -75,9 +75,14 @@ def main() -> None:
     print(f"cách: {'toàn bộ điều khoản' if args.full_policy else 'RAG'}")
     print(result.model_dump_json(indent=2, exclude={"steps"}))
     print(f"thời gian: {time.perf_counter() - start:.1f} giây, {len(result.steps)} lời gọi tool")
-    if result.model in PRICES:
-        price_in, price_out = PRICES[result.model]
-        cost = (result.input_tokens * price_in + result.output_tokens * price_out) / 1_000_000
+    cost = cost_usd(
+        result.model,
+        result.input_tokens,
+        result.output_tokens,
+        result.cache_write_tokens,
+        result.cache_read_tokens,
+    )
+    if cost is not None:
         print(f"chi phí ước tính: {cost:.4f} USD")
 
 

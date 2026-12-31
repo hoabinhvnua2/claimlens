@@ -1,3 +1,5 @@
+"""Che tên người bệnh trong chữ tự do: che đủ các cách viết, nhưng không che nhầm chữ khác."""
+
 import unicodedata
 
 import pytest
@@ -5,6 +7,7 @@ import pytest
 from claimlens.masking import mask_name_in_text
 
 
+# Mỗi dòng là một ca: (đoạn chữ, kết quả mong đợi). Giải thích parametrize ở conftest.py.
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -35,4 +38,5 @@ def test_leaves_other_text_alone(text: str, name: str | None) -> None:
 
 
 def test_name_is_not_a_regex() -> None:
+    # Dấu "." và "()" có nghĩa đặc biệt trong regex. Quên escape thì tên này gây lỗi hoặc che sai.
     assert mask_name_in_text("a.b (c) xong", "A.B (C)") == "A*** (*** xong"

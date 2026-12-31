@@ -1,3 +1,5 @@
+"""Upload rồi trích xuất, với Claude giả (FakeAI ở conftest.py)."""
+
 import logging
 from datetime import date
 
@@ -22,7 +24,9 @@ def upload(client: TestClient, session: Session, content: bytes, media_type: str
     return claim
 
 
-# usefixtures: dùng fixture mà không cần nhận giá trị của nó. upload_dir ở conftest.py.
+# pytestmark: tên đặc biệt, pytest gắn dấu này cho MỌI test trong file.
+# usefixtures("upload_dir"): chạy fixture upload_dir trước mỗi test, để file upload rơi vào thư mục
+# tạm thay vì data/uploads thật. Không test nào ở đây cần đường dẫn đó, nên không khai báo tham số.
 pytestmark = pytest.mark.usefixtures("upload_dir")
 
 
@@ -54,6 +58,7 @@ def test_request_sends_the_file_in_the_right_block(
 ) -> None:
     upload(client, session, content, media_type)
 
+    # FakeAI ghi lại mọi request, nên xem được code đã gửi gì cho Claude. Đúng một lần gọi.
     [request] = fake_ai.requests
     sent = request["messages"][0]["content"][0]
     assert sent["type"] == block
@@ -79,6 +84,7 @@ def test_api_error_marks_failed_and_logs_only_the_type(
 ) -> None:
     fake_ai.error = ValueError("patient Nguyen Van An")
 
+    # Câu lỗi giả có tên người bệnh; log chỉ được có loại lỗi (ValueError), không được có tên.
     with caplog.at_level(logging.ERROR):
         claim = upload(client, session, PDF, "application/pdf")
 

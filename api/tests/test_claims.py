@@ -1,3 +1,5 @@
+"""Các route /claims: danh sách, upload, file, PATCH và quyết định. Gọi qua API như trình duyệt."""
+
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,7 @@ from sqlmodel import Session, select
 from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem, Policy
 from claimlens.routers.claims import MAX_BYTES
 
+# b"...": chuỗi byte, không phải chuỗi chữ. Mấy ký tự đầu là đủ để server nhận ra đây là PDF.
 PDF = b"%PDF-1.4 test"
 
 
@@ -18,11 +21,13 @@ def test_list_is_empty(client: TestClient) -> None:
 
 
 def test_list_is_filtered_and_paged_newest_first(client: TestClient, session: Session) -> None:
+    # Tạo ba hồ sơ rồi gán cho ba biến. "_" là tên quy ước cho biến không dùng tới.
     old, middle, new = (add_claim(session, status=ClaimStatus.NEEDS_REVIEW) for _ in range(3))
     add_claim(session, status=ClaimStatus.APPROVED)
 
     query = {"status": "needs_review", "page_size": 2}
     first = client.get("/claims", params=query).json()
+    # {**query, ...}: chép dict rồi thêm khóa, giống { ...query, page: 2 }.
     second = client.get("/claims", params={**query, "page": 2}).json()
 
     assert [c["id"] for c in first["items"]] == [new.id, middle.id]
@@ -73,12 +78,14 @@ def test_upload_stores_file(client: TestClient, session: Session, upload_dir: Pa
     assert response.json()["status"] == "uploaded"
     assert response.json()["policy_id"] == "P-001"
     assert "file_path" not in response.json()
+    # iterdir(): các file trong thư mục. Phải có đúng một file, và tên không phải do client đặt.
     [stored] = upload_dir.iterdir()
     assert stored.read_bytes() == PDF
     assert stored.name != "evil.pdf"
 
 
-# parametrize: chạy một test nhiều lần với dữ liệu khác nhau, giống test.each của Jest.
+# parametrize: chạy test này 3 lần, mỗi lần một file hỏng khác nhau (giống test.each của Jest).
+# ids: tên của từng lần chạy, hiện ra khi test hỏng.
 @pytest.mark.parametrize(
     ("content", "media_type", "status"),
     [
@@ -94,6 +101,7 @@ def test_upload_rejects_bad_file(
     response = client.post("/claims", files={"file": ("a.pdf", content, media_type)})
 
     assert response.status_code == status
+    # File bị từ chối thì không được để lại gì trên đĩa.
     assert list(upload_dir.iterdir()) == []
 
 
@@ -130,6 +138,7 @@ def test_file_of_missing_claim_returns_404(client: TestClient) -> None:
 def test_file_removed_from_disk_returns_404(client: TestClient, upload_dir: Path) -> None:
     claim_id = upload_pdf(client)
     [stored] = upload_dir.iterdir()
+    # unlink(): xóa file, để giả lập file bị mất.
     stored.unlink()
 
     assert client.get(f"/claims/{claim_id}/file").status_code == 404

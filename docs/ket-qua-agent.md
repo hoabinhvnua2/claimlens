@@ -67,3 +67,58 @@ Chi phí judge: khoảng 0,33 USD cho 20 lần (lần hỏng: 0,36 USD).
 
 **Giới hạn:** người chấm tay cho đạt tất cả nên mẫu này không đo được judge có bỏ sót lỗi hay không;
 mỗi trường hợp judge chỉ chấm một lần.
+
+## Prompt caching (bài 21)
+
+`api/scripts/evaluate_agent.py --no-cache` rồi `--cache`, đo ngày 31/12/2026: 5 tình huống
+(`hoso_01`, `hoso_02`, `hoso_05`, `hoso_07`, `bien_chung_thai_san`), mỗi tình huống 3 lần. Model
+`claude-haiku-5-5`, effort `medium`, mã prompt `ccb5b24a`.
+
+| 15 lần chạy | Tắt cache | Bật cache |
+| --- | --- | --- |
+| Tổng token vào | 353.296 | 333.249 |
+| Trong đó đọc từ cache | 0 | 261.842 (79%) |
+| Token ra | 30.796 | 28.867 |
+| USD, tổng | 0,0507 | 0,0260 |
+| USD, trung bình mỗi lần | 0,0034 | 0,0017 |
+| Giây chờ Claude, trung bình | 12,6 | 11,8 |
+| Lần chạy đạt | 14/15 | 14/15 |
+
+- Cùng số token của lượt bật cache mà tính theo giá thường thì hết 0,0478 USD, vậy cache giảm
+  **khoảng 46%**. Phần còn lại của chênh lệch là do hai lượt dùng số token khác nhau.
+- **Thực tế sẽ tiết kiệm ít hơn.** Các lần chạy sát nhau nên lần sau đọc lại được cả tool và system
+  prompt của lần trước. Nếu người duyệt cách nhau hơn 5 phút, tính lại (không phải đo) ra khoảng
+  0,0020 USD mỗi lần, giảm khoảng 38%.
+- Chênh lệch 0,8 giây quá nhỏ so với dao động giữa các lần chạy (8 đến 18 giây) để nói cache làm
+  nhanh hơn.
+- Cả hai lượt đều sai đúng một lần, ở `hoso_05` (đòi bổ sung thay vì từ chối). 15 lần chưa đủ để
+  phát hiện thay đổi nhỏ về chất lượng.
+
+## Eval hồi quy (bài 21)
+
+`api/scripts/evaluate_agent.py --yes --gate`: 5 tình huống, mỗi tình huống 3 lần. Đạt khi **không có
+đề xuất duyệt sai** và **đúng ít nhất 12/15 lần**. Đo ngày 31/12/2026, mỗi prompt một lượt, hai lượt
+chạy cùng lúc.
+
+| 15 lần chạy | Prompt hiện tại (`ccb5b24a`) | Prompt hỏng (`b57de286`) |
+| --- | --- | --- |
+| Lần chạy đạt | 14/15 | 11/15 |
+| Kết luận | 14/15 | 15/15 |
+| Dòng bị loại | 15/15 | 12/15 |
+| Điều được trích | 9/9 | 5/9 |
+| Đề xuất duyệt sai | 0 | 0 |
+| USD, tổng | 0,0261 | 0,0182 |
+| Gate | đạt | **không đạt** |
+
+Prompt hỏng (`samples/prompts/agent_broken.txt`) bỏ các bước tìm điều khoản và đối chiếu, và bảo
+để trống trích dẫn.
+
+- Gate bắt được, nhưng **chỉ hơn ngưỡng một lần**. Chạy lại có thể lọt.
+- Prompt hỏng vẫn kết luận đúng 15/15, nên chỉ nhìn kết luận thì không thấy lỗi.
+- Ba trong bốn lần sai nằm ở `hoso_02`: sai cả 3 lần, trong khi prompt hiện tại đúng cả 3. Đếm tổng
+  số lần sai làm loãng kiểu lỗi có hệ thống này.
+
+**Thêm sau lượt đo này:** gate cũng không đạt khi có tình huống **sai ở cả 3 lần**. Chấm lại các kết
+quả đã lưu (không gọi model): bốn lượt của prompt hiện tại vẫn đạt (15/15, 14/15, 14/15, 14/15),
+prompt hỏng bị chặn bởi cả hai điều kiện. Điều kiện này được nghĩ ra từ chính kết quả trên nên chưa
+được kiểm chứng độc lập; cần thử với một prompt hỏng kiểu khác.

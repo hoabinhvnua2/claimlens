@@ -1,3 +1,5 @@
+"""Các tool của agent: tính tiền đúng, che tên, và từ chối tham số sai. Không cần client Claude."""
+
 from datetime import date
 from typing import Any
 
@@ -20,6 +22,8 @@ HOSO_01 = [
 ]
 
 
+# Các hàm add_... tạo dữ liệu mẫu hợp lệ; test chỉ truyền thứ nó muốn khác đi. File test khác import
+# lại được (from test_tools import ...), vì pytest cho phép import giữa các file trong tests/.
 def add_policy(session: Session, **changes: Any) -> Policy:
     values: dict[str, Any] = {
         "id": "P-TEST",
@@ -111,6 +115,7 @@ def test_line_of_another_claim_is_refused(session: Session) -> None:
     other = add_claim(session, [("Thuốc", 1_000)])
     assert claim.id is not None
 
+    # Khối này PHẢI ném ClaimError có câu đó; không ném thì test hỏng. Xem pytest.raises ở conftest.
     with pytest.raises(ClaimError, match="Không có dòng chi phí"):
         calculate_payout(session, claim.id, ids_of(other))
 
@@ -168,6 +173,7 @@ def test_the_model_is_offered_read_and_calculate_tools_only() -> None:
     assert names == ["get_claim", "get_policy", "search_policy", "calculate_payout"]
 
 
+# Kế thừa bản giả và ghi lại mỗi lần gọi, để đếm số request. super().embed: gọi hàm của lớp cha.
 class CountingEmbedder(FakeEmbedder):
     def __init__(self) -> None:
         self.calls: list[list[str]] = []

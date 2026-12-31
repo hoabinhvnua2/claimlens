@@ -10,6 +10,7 @@ from claimlens.main import app
 from claimlens.models import AuditLog, Claim, ClaimStatus
 
 # Lấy danh sách route từ chính app, nên route mới thêm cũng tự được kiểm tra.
+# Có hai "for": vòng ngoài qua từng đường dẫn, vòng trong qua từng phương thức (get, post...).
 CLAIM_ROUTES = [
     (method.upper(), path.replace("{claim_id}", "1"))
     for path, operations in app.openapi()["paths"].items()
@@ -26,10 +27,12 @@ def add_claim(session: Session, **fields: object) -> Claim:
     return claim
 
 
+# Nếu danh sách rỗng, test bên dưới chạy 0 lần mà vẫn "xanh". Test này chặn việc đó.
 def test_the_route_list_is_not_empty() -> None:
     assert len(CLAIM_ROUTES) == 7
 
 
+# Hai parametrize chồng nhau: chạy mọi tổ hợp, 7 route x 3 key sai = 21 lần.
 @pytest.mark.parametrize(("method", "path"), CLAIM_ROUTES)
 @pytest.mark.parametrize("key", ["", "wrong", "key-an-and-more"])
 def test_claim_routes_need_a_valid_key(
@@ -70,6 +73,7 @@ def test_request_log_has_no_name_key_or_query(
 ) -> None:
     claim = add_claim(session)
 
+    # caplog bắt lại log; at_level: trong khối này bắt cả mức INFO (bình thường chỉ từ WARNING).
     with caplog.at_level(logging.INFO, logger="claimlens"):
         client.patch(
             f"/claims/{claim.id}?q=Binh", json={"version": 1, "patient_name": "Tran Thi Binh"}
@@ -90,7 +94,7 @@ def test_server_error_logs_only_the_type(
     def broken(*args: object, **kwargs: object) -> None:
         raise ValueError(f"loi co ten {NAME}")
 
-    # monkeypatch: tạm thay một hàm trong lúc test, xong tự trả lại. Giống jest.spyOn.
+    # Tạm thay Session.get bằng hàm luôn lỗi, để tạo ra lỗi 500 theo ý. Hết test tự trả lại.
     monkeypatch.setattr(Session, "get", broken)
 
     with caplog.at_level(logging.INFO):

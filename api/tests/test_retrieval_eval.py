@@ -1,3 +1,5 @@
+"""Các công thức đo tìm kiếm (recall@k, MRR), thử trên số nhỏ có thể tự nhẩm lại."""
+
 import json
 from pathlib import Path
 
@@ -25,6 +27,8 @@ QUESTIONS = [
 ]
 
 
+# Tạo nhanh một kết quả giả. "*ranked": gom các số còn lại thành tuple, giống ...ranked của JS.
+# result([8, 9], 4, 9, 8) nghĩa là cần Điều 8 và 9, máy tìm ra theo thứ tự 4, 9, 8.
 def result(wanted: list[int], *ranked: int) -> QuestionResult:
     question = Question("P-001", "thường", wanted, "?")
     return QuestionResult(question, [frozenset({n}) for n in ranked], 0.5)
@@ -33,6 +37,7 @@ def result(wanted: list[int], *ranked: int) -> QuestionResult:
 def test_recall_counts_every_needed_article() -> None:
     r = result([8, 9], 4, 9, 8)
 
+    # Top 1 là {4}: trúng 0/2. Top 2 là {4, 9}: trúng 1/2. Top 3: trúng 2/2.
     assert (r.recall(1), r.recall(2), r.recall(3)) == (0, 0.5, 1)
     assert r.reciprocal_rank() == 0.5
 
@@ -54,6 +59,7 @@ def test_question_file_is_consistent() -> None:
     assert len(QUESTIONS) >= 30
     assert {"thường", "đời thường", "không dấu", "không có đáp án"} == {q.style for q in QUESTIONS}
     for q in QUESTIONS:
+        # "<=" giữa hai set: là tập con. Phần sau dấu phẩy của assert được in ra khi sai.
         assert set(q.articles) <= numbers[q.policy_id], q.question
         assert (q.articles == []) == (q.style == "không có đáp án"), q.question
 

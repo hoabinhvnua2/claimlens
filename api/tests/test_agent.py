@@ -24,6 +24,7 @@ class ScriptedAI:
         self.turns = list(turns)
         self.stop_reason = stop_reason
         self.requests: list[dict[str, Any]] = []
+        # lambda: hàm viết gọn, giống (number) => null. Mặc định không làm gì; test gán hàm khác.
         self.before_turn = lambda number: None  # test chen việc vào giữa hai lượt
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
 
@@ -43,7 +44,12 @@ class ScriptedAI:
             content=content,
             stop_reason=self.stop_reason or ("end_turn" if isinstance(turn, str) else "tool_use"),
             model="fake-model",
-            usage=SimpleNamespace(input_tokens=100, output_tokens=20),
+            usage=SimpleNamespace(
+                input_tokens=100,
+                output_tokens=20,
+                cache_creation_input_tokens=50,
+                cache_read_input_tokens=None,  # API trả None khi không có gì để đọc
+            ),
         )
 
 
@@ -71,6 +77,7 @@ def run(session: Session, ai: ScriptedAI, claim: Claim) -> Any:
     return assess_claim(session, ai, FakeEmbedder(), Settings(), claim.id)  # type: ignore[arg-type]
 
 
+# "[-1]" là phần tử cuối, giống .at(-1).
 def last_result(ai: ScriptedAI) -> dict[str, Any]:
     """Kết quả tool cuối cùng model nhận được ở lượt gần nhất."""
     return ai.requests[-1]["messages"][-1]["content"][-1]
@@ -124,6 +131,7 @@ def test_excluded_lines_are_recorded(session: Session) -> None:
     ]
 
 
+# Mỗi dòng: (cảnh báo của hồ sơ, tool gọi trước khi nộp, đoạn phải có trong câu từ chối).
 @pytest.mark.parametrize(
     ("warnings", "calls", "message"),
     [
@@ -180,6 +188,7 @@ def test_stops_after_the_step_limit(session: Session) -> None:
     claim = add_claim(session, HOSO_01)
     ai = ScriptedAI([("get_claim", {})])
 
+    # Agent PHẢI bỏ cuộc bằng ClaimError có chữ "số bước". Xem pytest.raises ở conftest.py.
     with pytest.raises(ClaimError, match="số bước"):
         run(session, ai, claim)
 
@@ -204,6 +213,7 @@ def test_claim_edited_while_the_agent_works(session: Session) -> None:
     claim = add_claim(session, HOSO_01)
     ai = ScriptedAI([payout()], [submit("approve")])
 
+    # Giả lập người duyệt sửa hồ sơ đúng lúc agent đang chờ model ở lượt 2.
     def edit(number: int) -> None:
         if number == 2:
             claim.version += 1
@@ -254,6 +264,8 @@ def test_guardrail_refuses_bad_citations(
 ) -> None:
     add_policy(session)
     claim = add_claim(session, HOSO_01)
+    # id do database sinh lúc chạy nên parametrize không biết trước. Ở trên chỉ ghi tên
+    # "bed", "blood"; hai dòng này đổi tên thành id thật.
     ids = {"bed": ids_of(claim)[1], "blood": ids_of(claim)[2]}
     cited = {number: [ids[name] for name in names] for number, names in cite.items()}
     ai = ScriptedAI(

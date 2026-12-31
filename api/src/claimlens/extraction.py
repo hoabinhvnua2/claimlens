@@ -18,6 +18,7 @@
 # - Vì sao ở đây: việc chạy nền không có ai nhận lỗi, chỉ còn log. Chỉ ghi số hồ sơ và loại lỗi.
 
 import base64
+import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,7 @@ from claimlens.config import Settings
 from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem
 from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
+from claimlens.usage import short_hash, track
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +63,21 @@ class ExtractionResult:
 
 
 class ExtractionError(Exception):
-    """Model trả lời nhưng không dùng được. Nội dung lỗi chỉ là lý do dừng, ghi log được."""
+    """Model trả lời nhưng không dùng được. Nội dung lỗi chỉ là lý do dừng, ghi log được.
+
+    Mang theo số token: câu trả lời hỏng vẫn phải trả tiền.
+    """
+
+    def __init__(self, reason: str, model: str, input_tokens: int, output_tokens: int) -> None:
+        super().__init__(reason)
+        self.model = model
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
+def prompt_version() -> str:
+    """Mã ngắn đổi theo prompt và schema, để biết hai lần gọi có dùng cùng prompt không."""
+    return short_hash(SYSTEM_PROMPT + json.dumps(ClaimData.model_json_schema(), sort_keys=True))
 
 
 def document_block(content: bytes, media_type: str) -> BetaContentBlockParam:
@@ -98,7 +114,12 @@ def extract(
     # "end_turn" nghĩa là model viết xong bình thường. Giá trị khác (bị cắt, bị từ chối...)
     # thì dữ liệu có thể thiếu, không được lưu.
     if response.stop_reason != "end_turn" or response.parsed_output is None:
-        raise ExtractionError(f"stop_reason={response.stop_reason}")
+        raise ExtractionError(
+            f"stop_reason={response.stop_reason}",
+            model=response.model,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+        )
 
     return ExtractionResult(
         data=response.parsed_output,
@@ -124,7 +145,9 @@ def process_claim(
         session.commit()
 
         try:
-            result = extract(client, path.read_bytes(), media_type, settings)
+            result = tracked_extract(
+                session, claim_id, client, path.read_bytes(), media_type, settings
+            )
             save_result(session, claim, result)
         except Exception as error:  # noqa: BLE001 - việc nền: lỗi gì cũng phải thành "failed", không được kẹt
             session.rollback()
@@ -134,6 +157,30 @@ def process_claim(
             claim.status = ClaimStatus.FAILED
             session.add(claim)
             session.commit()
+
+
+def tracked_extract(
+    session: Session,
+    claim_id: int,
+    client: Anthropic,
+    content: bytes,
+    media_type: str,
+    settings: Settings,
+) -> ExtractionResult:
+    """Như extract(), và ghi số liệu của lần gọi, kể cả khi câu trả lời không dùng được."""
+    with track(session, claim_id, "extract", settings.claude_model, prompt_version()) as call:
+        try:
+            result = extract(client, content, media_type, settings)
+        except ExtractionError as error:
+            call.model = error.model
+            call.input_tokens = error.input_tokens
+            call.output_tokens = error.output_tokens
+            call.error = str(error)  # chỉ là "stop_reason=...", không có dữ liệu hồ sơ
+            raise
+        call.model = result.model
+        call.input_tokens = result.input_tokens
+        call.output_tokens = result.output_tokens
+        return result
 
 
 def save_result(session: Session, claim: Claim, result: ExtractionResult) -> None:
