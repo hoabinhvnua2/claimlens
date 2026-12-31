@@ -208,6 +208,7 @@ def assess_claim(
     # Hàm được gọi với từng message mới, để script in ra cho người học xem.
     trace: Callable[[BetaMessageParam], None] = lambda message: None,
     full_policy: bool = False,  # True: nhét cả hợp đồng vào prompt thay cho search_policy
+    system_prompt: str = SYSTEM_PROMPT,  # chỉ eval truyền prompt khác vào để so sánh
 ) -> Assessment:
     """Chạy agent cho một hồ sơ và ghi đề xuất vào audit log. Không đổi gì trên hồ sơ."""
     claim = find_claim(session, claim_id)
@@ -227,7 +228,7 @@ def assess_claim(
     found: dict[int, str] = {}  # mọi Điều search_policy đã trả về: số -> tiêu đề
     input_tokens = output_tokens = cache_write = cache_read = 0
 
-    system = SYSTEM_PROMPT
+    system = system_prompt
     tools = [*TOOLS, SUBMIT]
     embedder = TrackedEmbedder(embedder, session, claim_id)
     if full_policy:

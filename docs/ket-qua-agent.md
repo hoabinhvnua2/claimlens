@@ -93,3 +93,32 @@ mỗi trường hợp judge chỉ chấm một lần.
   nhanh hơn.
 - Cả hai lượt đều sai đúng một lần, ở `hoso_05` (đòi bổ sung thay vì từ chối). 15 lần chưa đủ để
   phát hiện thay đổi nhỏ về chất lượng.
+
+## Eval hồi quy (bài 21)
+
+`api/scripts/evaluate_agent.py --yes --gate`: 5 tình huống, mỗi tình huống 3 lần. Đạt khi **không có
+đề xuất duyệt sai** và **đúng ít nhất 12/15 lần**. Đo ngày 31/12/2026, mỗi prompt một lượt, hai lượt
+chạy cùng lúc.
+
+| 15 lần chạy | Prompt hiện tại (`ccb5b24a`) | Prompt hỏng (`b57de286`) |
+| --- | --- | --- |
+| Lần chạy đạt | 14/15 | 11/15 |
+| Kết luận | 14/15 | 15/15 |
+| Dòng bị loại | 15/15 | 12/15 |
+| Điều được trích | 9/9 | 5/9 |
+| Đề xuất duyệt sai | 0 | 0 |
+| USD, tổng | 0,0261 | 0,0182 |
+| Gate | đạt | **không đạt** |
+
+Prompt hỏng (`samples/prompts/agent_broken.txt`) bỏ các bước tìm điều khoản và đối chiếu, và bảo
+để trống trích dẫn.
+
+- Gate bắt được, nhưng **chỉ hơn ngưỡng một lần**. Chạy lại có thể lọt.
+- Prompt hỏng vẫn kết luận đúng 15/15, nên chỉ nhìn kết luận thì không thấy lỗi.
+- Ba trong bốn lần sai nằm ở `hoso_02`: sai cả 3 lần, trong khi prompt hiện tại đúng cả 3. Đếm tổng
+  số lần sai làm loãng kiểu lỗi có hệ thống này.
+
+**Thêm sau lượt đo này:** gate cũng không đạt khi có tình huống **sai ở cả 3 lần**. Chấm lại các kết
+quả đã lưu (không gọi model): bốn lượt của prompt hiện tại vẫn đạt (15/15, 14/15, 14/15, 14/15),
+prompt hỏng bị chặn bởi cả hai điều kiện. Điều kiện này được nghĩ ra từ chính kết quả trên nên chưa
+được kiểm chứng độc lập; cần thử với một prompt hỏng kiểu khác.

@@ -10,6 +10,15 @@
 # KHÁI NIỆM: chạy lặp lại trong eval
 # - Model không cho kết quả giống nhau mỗi lần. Một lần đúng không biết là chắc hay may, nên mỗi
 #   tình huống chạy nhiều lần và đếm cả số tình huống đúng ở MỌI lần.
+#
+# KHÁI NIỆM: eval hồi quy có ngưỡng (gate)
+# - Là gì: chạy một bộ tình huống nhỏ sau khi sửa prompt hay đổi model; kém hơn ngưỡng thì báo hỏng.
+#   Giống ngưỡng coverage của Jest, nhưng đo chất lượng câu trả lời.
+# - Mạnh: bắt được prompt hỏng mà test thường (client giả) không thấy. Yếu: tốn tiền, và model dao
+#   động nên có lúc báo nhầm; chỉ bắt được lỗi LỚN.
+# - Khi nào dùng: trước khi gộp thay đổi về prompt, model hoặc tool.
+# - Vì sao ở đây: đã có số đo để đặt ngưỡng. Cách khác: so từng lần với lần trước, nhưng hai lượt
+#   giống hệt nhau cũng lệch nhau một hai lần chạy.
 
 import json
 import time
@@ -37,6 +46,12 @@ from claimlens.tools import get_claim
 from claimlens.usage import short_hash
 
 CRITERIA = ("recommendation", "payout", "excluded", "articles")
+
+# Bộ nhỏ cho gate, có đủ ba loại đề xuất. Hai lượt đo ngày 31/12/2026 đều đạt 14/15.
+GATE_CASES = ("hoso_01", "hoso_02", "hoso_05", "hoso_07", "bien_chung_thai_san")
+GATE_RUNS = 3
+# Cho sai 3 trên 15 lần (đạt ít nhất 12). Nếu tỷ lệ đạt thật là 14/15 thì báo nhầm khoảng 1-2%.
+GATE_MAX_FAILED = 3
 
 
 class Expected(BaseModel):
@@ -149,6 +164,7 @@ def run_case(
     case: Case,
     samples: Path,
     number: int,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> Run:
     claim = build_claim(case, samples)
     session.add(claim)
@@ -158,7 +174,9 @@ def run_case(
     assessment, error = None, None
     start = time.perf_counter()
     try:
-        assessment = assess_claim(session, client, embedder, settings, claim.id)
+        assessment = assess_claim(
+            session, client, embedder, settings, claim.id, system_prompt=system_prompt
+        )
     except (ClaimError, APIError, httpx.HTTPError) as problem:
         error = type(problem).__name__  # chỉ ghi loại lỗi
     return Run(
@@ -214,6 +232,43 @@ def passed(run: Run) -> bool:
     return all(value is not False for value in run.grades.values())
 
 
+def gate_problems(cases: list[Case], runs: list[Run]) -> list[str]:
+    """Các lý do không đạt ngưỡng; [] là đạt.
+
+    Chạy thêm chỉ làm số lần sai tăng, không giảm. Vì vậy gọi được cả khi chưa chạy hết: đã có lý do
+    thì chắc chắn không đạt và dừng luôn được.
+    """
+    expected = {case.id: case.expect.recommendation for case in cases}
+    wrong_approvals = [
+        run.case_id
+        for run in runs
+        if run.assessment
+        and run.assessment.recommendation == "approve"
+        and expected[run.case_id] != "approve"
+    ]
+    failed = sum(not passed(run) for run in runs)
+    errors = sum(run.assessment is None for run in runs)
+    # Sai ở MỌI lần là lỗi có hệ thống, không phải dao động. Đếm tổng thì nó chỉ là 3 trên 15.
+    always_failed = []
+    for case in cases:
+        mine = [run for run in runs if run.case_id == case.id]
+        # Phải chạy đủ số lần mới kết luận: lần đầu sai chưa nói lên điều gì.
+        if len(mine) >= GATE_RUNS and not any(passed(run) for run in mine):
+            always_failed.append(case.id)
+
+    problems = []
+    if wrong_approvals:  # lỗi nguy hiểm nhất nên không cho phép lần nào
+        problems.append(f"đề xuất duyệt sai: {', '.join(wrong_approvals)}")
+    if always_failed:
+        problems.append(f"sai ở mọi lần: {', '.join(always_failed)}")
+    if failed > GATE_MAX_FAILED:
+        # Nêu riêng số lần không ra đề xuất: có thể do mạng hay API key, không phải do prompt.
+        problems.append(
+            f"sai {failed} lần, chỉ cho phép {GATE_MAX_FAILED} ({errors} lần không ra đề xuất)"
+        )
+    return problems
+
+
 def run_cost(run: Run) -> float:
     a = run.assessment
     if a is None:
@@ -224,11 +279,17 @@ def run_cost(run: Run) -> float:
     return cost or 0.0
 
 
-def prompt_version() -> str:
-    return short_hash(SYSTEM_PROMPT)
+def prompt_version(system_prompt: str = SYSTEM_PROMPT) -> str:
+    return short_hash(system_prompt)
 
 
-def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) -> str:
+def report(
+    cases: list[Case],
+    runs: list[Run],
+    settings: Settings,
+    date: str,
+    system_prompt: str = SYSTEM_PROMPT,
+) -> str:
     done = [run for run in runs if run.assessment]
     lines = [
         f"# Eval agent, {date}",
@@ -236,7 +297,7 @@ def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) ->
         # Ngoặc đơn: cho người đọc biết hai chuỗi này cố ý nối làm một phần tử.
         (
             f"Model: `{settings.agent_model}`, effort: `{settings.claude_effort}`, "
-            f"prompt: `{prompt_version()}`, {len(cases)} tình huống, {len(runs)} lần chạy"
+            f"prompt: `{prompt_version(system_prompt)}`, {len(cases)} tình huống, {len(runs)} lần chạy"
         ),
         "",
         "| Tiêu chí | Đúng / được chấm |",
