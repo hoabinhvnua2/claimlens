@@ -54,11 +54,19 @@ class ScriptedAI:
 
 
 def submit(
-    recommendation: str, reason: str = "Lý do", cite: dict[int, list[int]] | None = None
+    recommendation: str,
+    reason: str = "Lý do",
+    cite: dict[int, list[int]] | None = None,
+    notes: list[int] | None = None,
 ) -> Call:
-    """cite: số Điều -> id các dòng bị loại theo Điều đó."""
+    """cite: số Điều -> id các dòng bị loại theo Điều đó. notes: số hồ sơ của ghi chú đã dùng."""
     citations = [{"article": n, "item_ids": ids} for n, ids in (cite or {}).items()]
-    arguments = {"recommendation": recommendation, "reason": reason, "citations": citations}
+    arguments = {
+        "recommendation": recommendation,
+        "reason": reason,
+        "citations": citations,
+        "note_claim_ids": notes or [],
+    }
     return "submit_proposal", arguments
 
 

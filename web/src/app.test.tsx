@@ -246,6 +246,7 @@ const proposal: Claim["proposal"] = {
   payout_vnd: 7_880_000,
   excluded: [],
   clauses: [],
+  note_claim_ids: [],
   steps: [{ tool: "calculate_payout", ok: true }],
   at: "2026-12-30T01:00:00Z",
   outdated: false,
@@ -282,6 +283,15 @@ it("shows which clause each excluded line comes from", async () => {
   await screen.findByText("Điều 13. Loại trừ suất ăn");
   screen.getByText("Căn cứ khác:");
   screen.getByText("Điều 6. Quyền lợi phẫu thuật");
+});
+
+it("links to the claims whose notes the AI relied on", async () => {
+  stored = { ...claim, proposal: { ...proposal, note_claim_ids: [7] } };
+  open("/claims/1");
+
+  const link = await screen.findByRole("link", { name: "#7" });
+
+  expect(link.getAttribute("href")).toBe("/claims/7");
 });
 
 it("warns that the proposal is outdated and waits for unsaved edits", async () => {

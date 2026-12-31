@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { assessClaim } from "../api";
 import { dateTime, messageOf, money } from "../format";
 import { useClaimMutation } from "../queries";
@@ -82,6 +83,16 @@ export function ProposalPanel({ claim, blocked, onRefused }: Props) {
                 ))}
               </ul>
             </>
+          )}
+          {proposal.note_claim_ids.length > 0 && (
+            <p>
+              Có dựa vào ghi chú của hồ sơ:{" "}
+              {proposal.note_claim_ids.map((id) => (
+                <span key={id}>
+                  <Link to={`/claims/${id}`}>#{id}</Link>{" "}
+                </span>
+              ))}
+            </p>
           )}
           {/* details/summary: khối mở/đóng có sẵn của HTML, không cần state. */}
           <details>

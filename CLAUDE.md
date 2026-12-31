@@ -62,7 +62,7 @@ A claim moves through these stages:
 
 Retrieval (lessons 16 to 19): made-up policy wording is split into clauses, embedded with Voyage AI and stored with pgvector. The agent searches only the claim's own policy, cites the clauses it relies on, and `check_proposal` rejects citations that no search returned. The RAG pipeline is written by hand, without a framework.
 
-`tools.py` holds the lookup and payout functions shared by the agent and `mcp_server.py`; the MCP server exposes only the read tools and adds no logic of its own. `memory.py` (last task, optional) gives the agent reviewer notes from the same hospital.
+`tools.py` holds the lookup and payout functions shared by the agent and `mcp_server.py`; the MCP server exposes only the read tools and adds no logic of its own. `memory.py` gives the agent the 5 latest reviewer notes from the same hospital through `recall_notes` (not in the MCP server); `check_proposal` rejects sources it was not shown. `evaluate_agent.py --memory` measures it on `samples/memory_cases.json`.
 
 The Claude client is created in one place, `ai.get_ai()`. `scripts/evaluate.py` scores extraction against the labelled claims in `samples/`.
 

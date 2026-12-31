@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 from test_agent import SEARCH, ScriptedAI, payout, submit
 from test_retrieval import FakeEmbedder
 from test_tools import add_clauses, add_policy, ids_of
@@ -29,12 +29,14 @@ from claimlens.agent_eval import (
 from claimlens.config import Settings
 from claimlens.errors import ClaimError
 from claimlens.judge import Verdict, judge, with_policy
-from claimlens.models import Policy
+from claimlens.models import AuditLog, Claim, Policy
 from claimlens.tools import calculate_payout
 from claimlens.usage import short_hash
 
 SAMPLES = Path(__file__).parents[2] / "samples"
 CASES = {case.id: case for case in load_cases(SAMPLES)}
+MEMORY_CASES = {case.id: case for case in load_cases(SAMPLES, "memory_cases.json")}
+ALL_CASES = CASES | MEMORY_CASES
 
 
 def add_real_policies(session: Session) -> None:
@@ -50,7 +52,7 @@ def add_real_policies(session: Session) -> None:
 
 
 # Chạy một lần cho mỗi tình huống trong agent_cases.json; ids lấy tên tình huống để dễ tìm ca sai.
-@pytest.mark.parametrize("case", CASES.values(), ids=list(CASES))
+@pytest.mark.parametrize("case", ALL_CASES.values(), ids=list(ALL_CASES))
 def test_expected_answers_agree_with_the_payout_code(session: Session, case: Case) -> None:
     """Đáp án soạn tay phải khớp phép tính của code, nếu không là đáp án sai."""
     add_real_policies(session)
@@ -75,7 +77,7 @@ def run_once(session: Session, ai: ScriptedAI, case_id: str) -> Any:
         ai,  # type: ignore[arg-type]
         FakeEmbedder(),
         Settings(),
-        CASES[case_id],
+        ALL_CASES[case_id],
         SAMPLES,
         1,
     )
@@ -91,6 +93,7 @@ def test_right_answer_passes_and_is_reported(session: Session) -> None:
         "payout": True,
         "excluded": True,
         "articles": None,  # tình huống này không đòi Điều nào
+        "notes": None,
     }
     assert passed(run)
     text = report([CASES["hoso_01"]], [run], Settings(), "2026-12-30")
@@ -180,6 +183,38 @@ def test_another_prompt_can_be_evaluated(session: Session) -> None:
     assert ai.requests[0]["system"] == "Prompt khác"
     text = report([CASES["hoso_01"]], [run], Settings(), "2026-12-31", "Prompt khác")
     assert f"prompt: `{short_hash('Prompt khác')}`" in text
+
+
+def test_agent_sees_the_notes_of_the_case_and_must_name_them(session: Session) -> None:
+    ai = ScriptedAI([("recall_notes", {})], [SEARCH], [payout()], [submit("approve")])
+
+    run = run_once(session, ai, "co_ich_gia_giuong")
+
+    assert "400.000 đồng/ngày" in ai.requests[1]["messages"][-1]["content"][0]["content"]
+    assert run.grades["recommendation"] is True
+    assert run.grades["notes"] is False  # dùng ghi chú mà không nêu nguồn
+
+
+def test_notes_already_in_the_database_are_hidden_but_kept(engine: Engine) -> None:
+    decision = {"action": "decision", "actor": "an", "changes": {"note": [None, "Ghi chú thật"]}}
+    # Phải commit thật thì rolled_back_session mới thấy, nên test này tự dọn ở finally.
+    with Session(engine) as setup:
+        claim = Claim(file_path="x", media_type="application/pdf")
+        setup.add(claim)
+        setup.flush()
+        log = AuditLog(claim_id=claim.id, **decision)  # type: ignore[arg-type]
+        setup.add(log)
+        setup.commit()
+        try:
+            with rolled_back_session(engine) as session:
+                assert session.exec(select(AuditLog)).all() == []
+            with Session(engine) as fresh:
+                assert len(fresh.exec(select(AuditLog)).all()) == 1
+        finally:
+            setup.delete(log)
+            setup.flush()
+            setup.delete(claim)
+            setup.commit()
 
 
 def test_nothing_survives_a_rolled_back_session(engine: Engine) -> None:

@@ -235,6 +235,7 @@ class ProposalRead(BaseModel):
     payout_vnd: int | None
     excluded: list[ExcludedItem]
     clauses: list[CitedClause] = []  # mọi Điều agent đã trích, kèm tiêu đề
+    note_claim_ids: list[int] = []  # hồ sơ có ghi chú mà agent đã dựa vào
     steps: list[ProposalStep]  # không trả tham số model đã gửi
     at: datetime
     outdated: bool  # hồ sơ đã sửa sau khi agent đánh giá

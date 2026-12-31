@@ -30,6 +30,7 @@ export interface Proposal {
   payout_vnd: number | null;
   excluded: { description: string; amount_vnd: number; articles: number[] }[];
   clauses: { article: number; title: string }[]; // mọi Điều AI đã trích
+  note_claim_ids: number[]; // hồ sơ có ghi chú mà AI đã dựa vào
   steps: { tool: string; ok: boolean }[];
   at: string;
   outdated: boolean; // hồ sơ đã sửa sau khi AI đánh giá

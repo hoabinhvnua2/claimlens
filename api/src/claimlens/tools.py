@@ -34,6 +34,7 @@ from sqlmodel import Session, col, func, select
 from claimlens.embeddings import Embedder
 from claimlens.errors import ClaimError
 from claimlens.masking import mask_name, mask_name_in_text
+from claimlens.memory import recall_notes
 from claimlens.models import Claim, ClaimStatus, Policy
 from claimlens.retrieval import search_policy_many
 
@@ -238,6 +239,10 @@ TOOLS = [
         },
     ),
     tool_schema(
+        "recall_notes",
+        "Lấy ghi chú gần đây của người duyệt ở các hồ sơ khác của cùng bệnh viện.",
+    ),
+    tool_schema(
         "calculate_payout",
         "Tính số tiền chi trả. Luôn dùng tool này, không tự tính.",
         excluded_item_ids={
@@ -260,6 +265,9 @@ def run_tool(
         if name == "get_policy":
             NoArgs.model_validate(arguments)
             return policy_of_claim(session, claim_id)
+        if name == "recall_notes":
+            NoArgs.model_validate(arguments)
+            return recall_notes(session, find_claim(session, claim_id))
         if name == "search_policy":
             search = SearchArgs.model_validate(arguments)
             return search_clauses(session, embedder, claim_id, search.queries)
