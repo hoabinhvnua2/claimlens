@@ -80,6 +80,7 @@ def test_network_failure_is_a_502_with_a_message(client: TestClient, session: Se
     claim = ready_claim(session)
     ai = approving()
 
+    # before_turn chạy trước mỗi lượt của model giả, nên ném lỗi ở đây giống như mất mạng.
     def offline(number: int) -> None:
         raise APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
 
@@ -118,6 +119,7 @@ def test_agent_that_never_finishes_is_a_502(client: TestClient, session: Session
     assert "số bước" in response.json()["detail"]
 
 
+# 409: trạng thái không cho phép. Dòng cuối của test đảm bảo bị từ chối thì không tốn tiền.
 @pytest.mark.parametrize("status", [ClaimStatus.APPROVED, ClaimStatus.FAILED])
 def test_only_claims_waiting_for_review_are_assessed(
     client: TestClient, session: Session, status: ClaimStatus

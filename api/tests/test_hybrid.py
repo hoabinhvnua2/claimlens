@@ -1,3 +1,5 @@
+"""Tìm theo từ khóa, trộn hai bảng xếp hạng, và request rerank gửi tới Voyage."""
+
 import json
 
 import httpx
@@ -15,6 +17,7 @@ def test_keyword_search_ignores_diacritics(session: Session) -> None:
 
 
 def test_fusion_prefers_items_found_by_both() -> None:
+    # Số 2 đứng cuối bảng một nhưng đầu bảng hai. Có mặt ở cả hai bảng nên thắng số 0.
     assert reciprocal_rank_fusion([[0, 1, 2], [2, 1]])[:2] == [2, 1]
     assert reciprocal_rank_fusion([[0, 1], []]) == [0, 1]
 
@@ -25,6 +28,7 @@ def test_reranker_orders_by_score() -> None:
         data = [{"index": 0, "relevance_score": 0.1}, {"index": 1, "relevance_score": 0.9}]
         return httpx.Response(200, json={"data": data, "usage": {"total_tokens": 7}})
 
+    # MockTransport: httpx gọi hàm handler ở trên thay vì ra mạng (giải thích ở test_retrieval.py).
     http = httpx.Client(transport=httpx.MockTransport(handler))
 
     assert VoyageReranker("k", "https://x/rerank", "m", http).rerank("q", ["a", "b"]) == ([1, 0], 7)

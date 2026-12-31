@@ -23,6 +23,8 @@ from claimlens.models import ClaimStatus
 
 
 def server_for(session: Session, embedder: Any = FakeEmbedder) -> Any:
+    # @contextmanager: biến hàm có yield thành thứ dùng được với "with". create_server cần một
+    # hàm mở session; ở đây đưa cho nó session của test.
     @contextmanager
     def same_session() -> Iterator[Session]:
         yield session  # không đóng: dữ liệu test chưa commit nằm trong session này
@@ -41,6 +43,7 @@ def call(server: Any, name: str, arguments: dict[str, Any]) -> tuple[bool, str]:
     return asyncio.run(run())
 
 
+# Test này là chốt chặn: ai thêm tool ghi hay duyệt vào MCP server thì nó hỏng ngay.
 def test_only_read_tools_are_offered(session: Session) -> None:
     async def run() -> list[Any]:
         async with Client(server_for(session)) as client:

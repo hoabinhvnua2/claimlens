@@ -17,6 +17,8 @@ SAMPLES = Path(__file__).parents[2] / "samples"
 MANIFEST = json.loads((SAMPLES / "manifest.json").read_text(encoding="utf-8"))
 
 
+# Hàm tạo hồ sơ KHÔNG có lỗi nào; mỗi test chỉ đổi đúng thứ nó muốn thử. Nhờ vậy cảnh báo sinh ra
+# chắc chắn là do chỗ vừa đổi. "**changes": nhận mọi tham số đặt tên thành một dict.
 def clean_claim(**changes: object) -> ClaimData:
     data = ClaimData(
         patient_name="Nguyen Van An",
@@ -43,6 +45,7 @@ def test_clean_claim_has_no_warnings() -> None:
     ["patient_name", "hospital", "admission_date", "discharge_date", "diagnosis", "total_vnd"],
 )
 def test_missing_field_is_reported(field: str) -> None:
+    # "**{field: None}": mở dict thành tham số, vì tên trường nằm trong biến, như { [field]: null }.
     assert codes(clean_claim(**{field: None})) == [f"missing_{field}"]
 
 

@@ -1,3 +1,5 @@
+"""Cách chấm trích xuất. Nếu code chấm sai thì mọi con số trong báo cáo eval đều vô nghĩa."""
+
 import json
 from pathlib import Path
 
@@ -23,6 +25,7 @@ def claim(**changes: object) -> ClaimData:
             {"description": "Thuốc", "amount_vnd": 200},
         ],
     }
+    # "|": gộp hai dict, bên phải thắng. Giống { ...data, ...changes }.
     return ClaimData.model_validate(data | changes)
 
 
@@ -67,6 +70,8 @@ class PerfectAI(FakeAI):
         ]
 
     def parse(self, **request: object):
+        # Số request đã nhận cũng là thứ tự của hồ sơ đang đọc. Đặt sẵn đáp án rồi để
+        # FakeAI (lớp cha) trả lời như bình thường.
         self.data = self.answers[len(self.requests)]
         return super().parse(**request)
 
@@ -75,6 +80,7 @@ def test_perfect_answers_score_full_marks_on_the_real_samples() -> None:
     scores = run_eval(PerfectAI(), Settings(), SAMPLES)
 
     assert len(scores) == 18
+    # all(...): đúng khi MỌI phần tử đều đúng, giống .every(). Ở đây: mọi trường của mọi hồ sơ.
     assert all(all(s.correct[field] for field in FIELDS) for s in scores)
     assert all(s.warnings_ok for s in scores)
 
@@ -86,6 +92,7 @@ def test_failed_file_stays_in_the_denominator() -> None:
     scores = run_eval(fake, Settings(), SAMPLES, ["hoso_01.pdf"])
 
     text = report(scores, Settings(), "2026-12-29")
+    # Phải là 0/1, không phải 0/0: hồ sơ không đọc được cũng là sai, bỏ qua nó thì điểm đẹp giả.
     assert "| total_vnd | 0/1 |" in text
     assert "ValueError" in text
 

@@ -8,11 +8,13 @@ from claimlens import agent, extraction, judge, mcp_server
 
 
 def test_tests_cannot_reach_the_network() -> None:
+    # Một "with" mở được hai thứ: socket (tự đóng) và pytest.raises (đòi phải có lỗi).
     # 192.0.2.1 là địa chỉ dành riêng cho ví dụ, không máy nào dùng.
     with socket.socket() as sock, pytest.raises(RuntimeError, match="không được gọi ra mạng"):
         sock.connect(("192.0.2.1", 443))
 
 
+# Thêm prompt mới thì thêm một dòng ở đây. ids: tên hiện khi chạy, thay cho cả đoạn prompt dài.
 @pytest.mark.parametrize(
     ("prompt", "sentence"),
     [

@@ -44,6 +44,7 @@ def add_real_policies(session: Session) -> None:
     )
 
 
+# Chạy một lần cho mỗi tình huống trong agent_cases.json; ids lấy tên tình huống để dễ tìm ca sai.
 @pytest.mark.parametrize("case", CASES.values(), ids=list(CASES))
 def test_expected_answers_agree_with_the_payout_code(session: Session, case: Case) -> None:
     """Đáp án soạn tay phải khớp phép tính của code, nếu không là đáp án sai."""
@@ -119,6 +120,7 @@ def test_embedder_reuses_vectors_and_waits_on_429() -> None:
     calls: list[list[str]] = []
     waits: list[float] = []
 
+    # Class viết ngay trong test vì chỉ dùng ở đây. Lần gọi đầu bị 429, các lần sau bình thường.
     class Limited(FakeEmbedder):
         def embed(self, texts, input_type):  # type: ignore[no-untyped-def]
             calls.append(texts)
@@ -127,6 +129,7 @@ def test_embedder_reuses_vectors_and_waits_on_429() -> None:
                 raise httpx.HTTPStatusError("429", request=request, response=response)
             return super().embed(texts, input_type)
 
+    # Thay hàm chờ bằng waits.append: test ghi lại "định chờ 30 giây" chứ không chờ thật.
     embedder = CachedEmbedder(Limited(), wait=waits.append)
 
     first = embedder.embed(["a", "b"], "query")

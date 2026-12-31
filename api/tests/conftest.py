@@ -3,12 +3,61 @@
 Start it first: `docker compose up -d db`. Set TEST_DATABASE_URL to use another one.
 """
 
+# ---------- Đọc test trong dự án này thế nào ----------
+#
+# pytest tự tìm file test_*.py và chạy mọi hàm test_*. Không cần describe/it như Jest: tên hàm chính
+# là câu mô tả. File conftest.py này được pytest tự nạp; mọi file test đều dùng được fixture ở đây.
+#
+# Mỗi test thường có ba phần, cách nhau bằng dòng trống: chuẩn bị, làm MỘT việc, kiểm tra kết quả.
+#
+#   assert x == y              giống expect(x).toEqual(y). Sai thì pytest in ra cả hai giá trị.
+#   [log] = danh_sach          lấy phần tử duy nhất. Có 0 hoặc 2 phần tử thì lỗi ngay, nên dòng này
+#                              kiểm tra luôn "có đúng một".
+#   assert claim.id is not None   phần lớn là để mypy biết id không còn là None ở các dòng sau.
+#   # type: ignore[...]        bảo mypy bỏ qua một lỗi kiểu ở dòng đó, giống @ts-expect-error.
+#                              Ở đây vì object giả không cùng kiểu với client thật.
+#
 # KHÁI NIỆM: fixture của pytest
 # - Là gì: hàm chuẩn bị thứ test cần. Test chỉ việc khai báo tham số cùng tên. Gần giống
 #   beforeEach/afterEach của Jest, phần sau yield là phần dọn dẹp.
 # - Mạnh: dùng lại và ghép được. Yếu: phải tìm xem tham số từ đâu ra (thường ở conftest.py).
 # - scope="session": chỉ chạy một lần cho cả lượt test, dùng cho việc tốn thời gian.
 # - Vì sao ở đây: tạo database một lần, mỗi test có session riêng.
+#
+# KHÁI NIỆM: usefixtures
+# - Là gì: @pytest.mark.usefixtures("ten") chạy fixture cho test mà KHÔNG đưa giá trị của nó vào
+#   tham số. Viết "pytestmark = pytest.mark.usefixtures(...)" ở đầu file thì áp cho cả file.
+# - Khi nào dùng: chỉ cần TÁC DỤNG của fixture, không cần giá trị nó trả về. Cần giá trị thì khai
+#   báo tham số như bình thường.
+# - Vì sao ở đây: fixture upload_dir đổi nơi lưu file sang thư mục tạm. Quên nó thì test
+#   ghi file vào data/uploads thật. Cách khác: khai báo tham số rồi không dùng; vẫn chạy, nhưng
+#   người đọc dễ tưởng là thừa và xóa đi.
+#
+# KHÁI NIỆM: parametrize
+# - Là gì: chạy một test nhiều lần với dữ liệu khác nhau, giống test.each của Jest. Tham số đầu là
+#   tên các biến, tham số sau là danh sách giá trị. ids=[...] đặt tên cho từng lần chạy.
+# - Mạnh: thêm ca mới chỉ là thêm một dòng; ca nào sai báo riêng ca đó. Yếu: nhiều biến thì khó đọc.
+# - Khi nào dùng: cùng cách kiểm tra, chỉ khác đầu vào. Cách khác: vòng for, nhưng nó dừng ở ca sai
+#   đầu tiên.
+#
+# KHÁI NIỆM: pytest.raises
+# - Là gì: "with pytest.raises(Loi):" đòi khối bên trong PHẢI ném lỗi đó, không ném thì test hỏng.
+#   Giống expect(fn).toThrow(). match="..." đòi thêm câu lỗi có chứa đoạn này (là regex).
+# - Vì sao ở đây: kiểm tra code từ chối đúng lúc, và từ chối vì đúng lý do.
+#
+# KHÁI NIỆM: ba fixture có sẵn của pytest (chỉ cần khai báo tham số cùng tên)
+# - caplog: bắt lại những gì code ghi log. Dùng để chắc rằng log không lộ tên người bệnh.
+# - monkeypatch: tạm thay một hàm hay thuộc tính, hết test tự trả lại. Giống jest.spyOn.
+# - tmp_path: một thư mục tạm riêng cho mỗi test.
+#
+# KHÁI NIỆM: TestClient
+# - Là gì: gọi API ngay trong tiến trình test, không mở cổng mạng. Giống supertest của NestJS.
+# - Lưu ý: việc nền (BackgroundTasks) chạy XONG rồi client.post(...) mới trả về.
+#
+# KHÁI NIỆM: SimpleNamespace
+# - Là gì: tạo nhanh một object có vài thuộc tính. SimpleNamespace(a=1).a giống ({ a: 1 }).a của JS;
+#   dict của Python không viết được kiểu .a.
+# - Vì sao ở đây: code gọi client.beta.messages.parse(...), nên bản giả cũng phải có đủ các lớp đó.
 #
 # KHÁI NIỆM: rollback bằng savepoint
 # - Là gì: savepoint là "điểm đánh dấu" bên trong transaction.
@@ -117,6 +166,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
             raise RuntimeError("Test không được gọi ra mạng")
         return real_connect(sock, address)
 
+    # Mọi thư viện muốn ra mạng đều phải gọi connect(), nên thay một hàm này là chặn được tất cả.
     monkeypatch.setattr(socket.socket, "connect", connect)
 
 
@@ -140,6 +190,7 @@ class FakeAI:
         self.stop_reason = "end_turn"
         self.error: Exception | None = None  # gán lỗi để giả lập API hỏng
         self.requests: list[dict[str, Any]] = []  # ghi lại tham số để test kiểm tra
+        # Để self.beta.messages.parse(...) gọi vào hàm parse bên dưới, giống hình dạng SDK thật.
         self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self.parse))
 
     def parse(self, **request: Any) -> SimpleNamespace:
@@ -161,6 +212,8 @@ def fake_ai() -> FakeAI:
 
 @pytest.fixture
 def client(session: Session, fake_ai: FakeAI) -> Iterator[TestClient]:
+    # lambda: hàm viết gọn, giống () => session. FastAPI gọi các hàm này thay cho hàm thật, nên
+    # route dùng session của test, client giả và key giả.
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[get_ai] = lambda: fake_ai
     app.dependency_overrides[get_settings] = lambda: Settings(reviewer_keys=TEST_KEYS)
