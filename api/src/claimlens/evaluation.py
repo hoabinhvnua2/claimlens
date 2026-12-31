@@ -15,7 +15,6 @@
 # File này không in ra màn hình và không đọc dòng lệnh (việc đó ở scripts/evaluate.py),
 # nhờ vậy test được bằng client giả.
 
-import hashlib
 import json
 import time
 import unicodedata
@@ -26,7 +25,7 @@ from pathlib import Path
 from anthropic import Anthropic
 
 from claimlens.config import Settings
-from claimlens.extraction import SYSTEM_PROMPT, ExtractionResult, extract
+from claimlens.extraction import ExtractionResult, extract, prompt_version
 from claimlens.rules import find_problems
 from claimlens.schemas import ClaimData, ExtractedItem
 
@@ -162,12 +161,6 @@ def cost_usd(item: FileScore) -> float | None:
         return None
     price_in, price_out = PRICES[item.model]
     return (item.input_tokens * price_in + item.output_tokens * price_out) / 1_000_000
-
-
-def prompt_version() -> str:
-    """Mã ngắn đổi theo prompt và schema, để biết hai lần đo có dùng cùng prompt không."""
-    text = SYSTEM_PROMPT + json.dumps(ClaimData.model_json_schema(), sort_keys=True)
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
 def report(scores: list[FileScore], settings: Settings, date: str, group: str | None = None) -> str:

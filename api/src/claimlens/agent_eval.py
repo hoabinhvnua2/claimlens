@@ -11,7 +11,6 @@
 # - Model không cho kết quả giống nhau mỗi lần. Một lần đúng không biết là chắc hay may, nên mỗi
 #   tình huống chạy nhiều lần và đếm cả số tình huống đúng ở MỌI lần.
 
-import hashlib
 import json
 import time
 from collections import Counter
@@ -35,6 +34,7 @@ from claimlens.models import Claim, ClaimStatus, LineItem
 from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
 from claimlens.tools import get_claim
+from claimlens.usage import short_hash
 
 CRITERIA = ("recommendation", "payout", "excluded", "articles")
 
@@ -213,7 +213,7 @@ def cost_usd(run: Run) -> float:
 
 
 def prompt_version() -> str:
-    return hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:8]
+    return short_hash(SYSTEM_PROMPT)
 
 
 def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) -> str:

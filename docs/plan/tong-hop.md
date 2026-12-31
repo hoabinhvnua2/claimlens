@@ -1,6 +1,6 @@
 # Tổng hợp tiến độ ClaimLens
 
-Cập nhật: 30/12/2026. Nội dung từng bài xem ở [README.md](README.md).
+Cập nhật: 31/12/2026. Nội dung từng bài xem ở [README.md](README.md).
 
 ✅ đã xong và đã kiểm tra · 🟡 đang làm · ⬜ chưa làm
 
@@ -76,6 +76,6 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 ### Chặng 5. Hoàn thiện
 
 - 🟡 12. MCP server: đã thử trong Claude Desktop, hai câu hỏi trả đúng, **chờ bạn trả lời câu hỏi ôn**
-- ⬜ 13. CI và phát hành
+- 🟡 13. CI và phát hành: CI xanh trên GitHub (PR #2, 31/12/2026), bản clone mới chạy được API, test và build web theo README; chưa thử index điều khoản và upload thật từ bản clone, **chờ bạn trả lời câu hỏi ôn**
 - ⬜ 21. Vận hành
 - ⬜ 14. Memory

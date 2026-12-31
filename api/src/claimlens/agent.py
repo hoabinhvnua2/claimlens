@@ -47,6 +47,7 @@ from claimlens.models import (
 )
 from claimlens.retrieval import policy_clauses
 from claimlens.tools import TOOLS, find_claim, get_claim, policy_id_of, run_tool, tool_schema
+from claimlens.usage import TrackedEmbedder, short_hash, track
 
 logger = logging.getLogger(__name__)
 
@@ -215,23 +216,32 @@ def assess_claim(
 
     system = SYSTEM_PROMPT
     tools = [*TOOLS, SUBMIT]
+    embedder = TrackedEmbedder(embedder, session, claim_id)
     if full_policy:
         clauses = policy_clauses(session, policy_id_of(session, claim_id))
         found = {clause.article: clause.title for clause in clauses}
         system += FULL_POLICY_NOTE + "\n\n".join(clause.content for clause in clauses)
         tools = [tool for tool in tools if tool["name"] != "search_policy"]
 
+    prompt = short_hash(system)
     for _ in range(MAX_STEPS):
-        response = client.beta.messages.create(
-            model=settings.agent_model,
-            max_tokens=MAX_TOKENS,
-            system=system,
-            tools=tools,
-            output_config={"effort": settings.claude_effort},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            messages=messages,
-        )
+        # Mỗi bước là một lần trả tiền nên ghi một dòng riêng, kể cả khi agent bỏ cuộc giữa chừng.
+        with track(session, claim_id, "agent", settings.agent_model, prompt) as call:
+            response = client.beta.messages.create(
+                model=settings.agent_model,
+                max_tokens=MAX_TOKENS,
+                system=system,
+                tools=tools,
+                output_config={"effort": settings.claude_effort},
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                messages=messages,
+            )
+            call.model = response.model  # có thể là model dự phòng
+            call.input_tokens = response.usage.input_tokens
+            call.output_tokens = response.usage.output_tokens
+            if response.stop_reason not in ("end_turn", "tool_use"):
+                call.error = f"stop_reason={response.stop_reason}"
         input_tokens += response.usage.input_tokens
         output_tokens += response.usage.output_tokens
         # Gửi lại NGUYÊN content, kể cả khối suy nghĩ: API đòi đúng như model đã trả.
@@ -249,18 +259,18 @@ def assess_claim(
         # là model chưa đọc kết quả, nên không được trích.
         seen = dict(found)
         calls = [block for block in response.content if isinstance(block, BetaToolUseBlock)]
-        for call in calls:
+        for tool_call in calls:
             # Model có thể xin nhiều tool một lượt; mỗi lời gọi phải có đúng một kết quả.
-            result: BetaToolResultBlockParam = {"type": "tool_result", "tool_use_id": call.id}
-            arguments = dict(call.input)
+            result: BetaToolResultBlockParam = {"type": "tool_result", "tool_use_id": tool_call.id}
+            arguments = dict(tool_call.input)
             try:
-                if call.name == "submit_proposal":
+                if tool_call.name == "submit_proposal":
                     proposal = parse_proposal(arguments)
                     check_unchanged(session, claim, version)
                     policy = session.get(Policy, claim.policy_id)
                     effective = policy.effective_date if policy else None
                     check_proposal(claim, proposal, payout, seen, effective)
-                    steps.append(Step(tool=call.name, input=arguments, ok=True))
+                    steps.append(Step(tool=tool_call.name, input=arguments, ok=True))
                     assessment = Assessment(
                         recommendation=proposal.recommendation,
                         # Model chỉ thấy tên đã che; che lại lần nữa cho chắc.
@@ -278,10 +288,10 @@ def assess_claim(
                     save(session, claim_id, assessment)
                     return assessment
 
-                output = run_tool(session, embedder, claim_id, call.name, arguments)
-                if call.name == "calculate_payout":
+                output = run_tool(session, embedder, claim_id, tool_call.name, arguments)
+                if tool_call.name == "calculate_payout":
                     payout = output
-                elif call.name == "search_policy":
+                elif tool_call.name == "search_policy":
                     found |= {a["article"]: a["title"] for a in output["articles"]}
                 # ensure_ascii=False: giữ tiếng Việt, không đổi thành \uXXXX tốn token.
                 result["content"] = json.dumps(output, ensure_ascii=False)
@@ -293,8 +303,8 @@ def assess_claim(
                 result["is_error"] = True
                 ok = False
             results.append(result)
-            steps.append(Step(tool=call.name, input=arguments, ok=ok))
-            logger.info("claim %s: agent gọi %s, ok=%s", claim_id, call.name, ok)
+            steps.append(Step(tool=tool_call.name, input=arguments, ok=ok))
+            logger.info("claim %s: agent gọi %s, ok=%s", claim_id, tool_call.name, ok)
         # Mọi kết quả của một lượt nằm chung MỘT message.
         add({"role": "user", "content": results})
 
