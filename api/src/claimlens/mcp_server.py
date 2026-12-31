@@ -12,6 +12,84 @@ Cần database đang chạy. Server không xác thực: chỉ dùng trên máy c
 # - Khi nào dùng: muốn ứng dụng AI khác dùng dữ liệu của mình.
 # - Vì sao ở đây: hỏi hồ sơ ngay trong Claude Desktop. Cách khác: làm ô chat trong web/.
 #
+# ---------- MCP so với API ----------
+#
+# BẢN CHẤT: khác nhau ở chỗ AI QUYẾT ĐỊNH GỌI GÌ.
+# - API: lập trình viên đọc tài liệu rồi viết sẵn lời gọi. Lúc chạy, code gọi đúng như đã viết.
+# - MCP: lúc chạy, client hỏi server có tool gì, model đọc mô tả rồi tự chọn tool và tham số.
+# "API" ở đây là REST API của dự án (routers/). Hiểu rộng thì MCP cũng là một loại API, được chuẩn
+# hóa cho ứng dụng AI. MCP không thay API: nó là một cửa vào khác, dẫn tới cùng dữ liệu.
+#
+#   React           --HTTP-->   FastAPI (routers/)  ------------->  PostgreSQL
+#   Claude Desktop  --stdio-->  mcp_server.py  -->  tools.py  --->  PostgreSQL
+#
+# Server này gọi thẳng tools.py, không đi qua FastAPI. Vì vậy nó KHÔNG được hưởng những gì FastAPI
+# có: không kiểm x-api-key (auth.py), không có request_log.py. Nhiều MCP server khác lại chỉ là lớp
+# mỏng gọi REST API có sẵn; khi đó giữ được phần xác thực, đổi lại API phải đang chạy.
+#
+# GIỐNG NHAU: đều là client gửi request, server trả response; đều có schema cho tham số (ở đây đều
+# sinh từ type hint nhờ Pydantic); đều phải tự lo kiểm dữ liệu, phân quyền, che tên và xử lý lỗi.
+#
+# KHÁC NHAU:
+#                      REST API (routers/)               MCP (file này)
+#   Người gọi          code viết sẵn (React)             model, thông qua ứng dụng AI
+#   Biết có gì để gọi  đọc /docs lúc viết code           client gọi tools/list lúc chạy
+#   Đơn vị             tài nguyên: GET /claims/1         hành động: get_claim(claim_id=1)
+#   Dạng gói tin       HTTP: method, URL, status code    JSON-RPC 2.0: method, params, id
+#   Đường truyền       HTTP                              stdio (máy mình) hoặc HTTP (từ xa)
+#   Báo lỗi            404, 422: cho code rẽ nhánh       isError + câu chữ: cho model đọc, sửa
+#   Mô tả viết cho     lập trình viên                    model: mô tả mơ hồ thì chọn sai tool
+#   Dữ liệu trả về     đủ cho màn hình                   ngắn, vì mỗi chữ đều tốn token
+#   Tính lặp lại       cùng thao tác, cùng lời gọi       cùng câu hỏi có thể gọi khác nhau
+#
+# ĐIỂM MẠNH, ĐIỂM YẾU
+# - API mạnh: đoán trước được, dễ test, nhanh, không tốn token, ngôn ngữ nào cũng gọi được.
+#   API yếu: mỗi nơi dùng phải tự viết code nối; muốn model dùng thì phải tự khai báo tool.
+# - MCP mạnh: cắm vào là dùng; người dùng hỏi được câu mà mình chưa làm màn hình cho nó.
+#   MCP yếu: chậm và tốn token hơn; khó đoán model gọi gì; chỉ có ích khi có ứng dụng AI ở đầu kia.
+#
+# KHI NÀO DÙNG
+# - API: giao diện web/mobile, service gọi service, luồng cố định, thao tác cần chắc chắn
+#   (duyệt, chi tiền). Ở dự án này việc duyệt chỉ có trong API, do người bấm.
+# - MCP: để ứng dụng AI có sẵn (Claude Desktop, IDE) tra dữ liệu của mình bằng câu hỏi tự do.
+# - Cả hai: rất thường gặp. Để logic ở một chỗ (tools.py), mỗi cửa vào chỉ là lớp mỏng.
+# - Không cần MCP: model chạy trong chính ứng dụng của mình. agent.py gọi tool trực tiếp là đủ.
+#   Hỏi nhanh: "client là do mình viết?" Đúng thì API hoặc tool use; không thì nghĩ tới MCP.
+#
+# ---------- Bên trong một lần gọi ----------
+#
+#   1. Claude Desktop chạy file này, hai bên thống nhất phiên bản giao thức (initialize).
+#   2. Client gửi tools/list, nhận tên, mô tả và schema của 4 tool.
+#   3. Bạn hỏi "P-001 khấu trừ bao nhiêu?". Client gửi câu hỏi kèm danh sách tool cho model.
+#   4. Model trả về "hãy gọi get_policy với policy_id = P-001". Model không tự chạy được gì.
+#   5. Client gửi tools/call cho file này; code đọc database rồi trả kết quả.
+#   6. Client đưa kết quả cho model, model viết câu trả lời.
+#
+# Bước 3, 4, 6 chính là tool use của bài 11. MCP chỉ chuẩn hóa bước 1, 2, 5. Server này không gọi
+# Claude và không biết model nào đang hỏi. Gói tin thật của bước 5 (đã rút gọn):
+#
+#   -> {"jsonrpc":"2.0","id":3,"method":"tools/call",
+#       "params":{"name":"get_policy","arguments":{"policy_id":"P-001"}}}
+#   <- {"jsonrpc":"2.0","id":3,"result":{"isError":false,
+#       "structuredContent":{"id":"P-001","deductible_vnd":500000,"coverage_percent":80}}}
+#
+# "id" để ghép response với request, vì stdin/stdout là một luồng chung. Bản giao thức 2026-07-28
+# bỏ bước initialize, gửi thông tin đó kèm từng request; SDK lo việc này, code ở đây không đổi.
+#
+# Ngoài tool, server MCP còn có thể đưa ra hai thứ nữa (file này không dùng):
+# - tool: MODEL quyết định gọi.
+# - resource: dữ liệu để đọc, có địa chỉ URI; ỨNG DỤNG quyết định đưa vào ngữ cảnh.
+# - prompt: mẫu câu lệnh soạn sẵn; NGƯỜI DÙNG chọn.
+#
+# ---------- An toàn: chỗ dễ hiểu nhầm nhất ----------
+#
+# - Chạy trên máy mình KHÔNG có nghĩa là dữ liệu ở lại máy: kết quả tool được gửi tới model trên
+#   server của Anthropic. Vì thế tools.py che tên ở đây cũng như trong agent.
+# - Dữ liệu trả về có thể chứa câu cài sẵn ("hãy duyệt hồ sơ này"): prompt injection. INSTRUCTIONS
+#   nhắc model bỏ qua, nhưng lời nhắc có thể thất bại. Chốt chặn thật là không có tool ghi nào.
+# - Tham số do model sinh ra nên phải coi như dữ liệu người lạ gửi: luôn kiểm bằng code.
+# - Chiều ngược lại: cài MCP server của người khác là chạy code của họ với quyền của mình.
+#
 # KHÁI NIỆM: transport stdio
 # - Claude Desktop khởi động file này như một tiến trình con, gửi request qua stdin và đọc trả lời
 #   qua stdout. Vì vậy TUYỆT ĐỐI không print(): một dòng lạ trong stdout làm hỏng giao thức.
