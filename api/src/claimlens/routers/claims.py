@@ -38,23 +38,28 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 
+from claimlens.agent import assess_claim
 from claimlens.auth import ReviewerDep, require_reviewer
-from claimlens.deps import AIDep, SessionDep, SettingsDep
+from claimlens.deps import AIDep, EmbedderDep, SessionDep, SettingsDep
+from claimlens.errors import ClaimError, StaleClaimError
 from claimlens.extraction import process_claim
 from claimlens.masking import mask_name, mask_name_in_text
 from claimlens.models import (
     AuditLog,
     Claim,
     ClaimDetail,
+    ClaimPage,
     ClaimRead,
     ClaimStatus,
     ClaimUpdate,
     DecisionIn,
+    DecisionRead,
     Policy,
+    ProposalRead,
 )
 from claimlens.rules import check_claim
 
@@ -123,10 +128,25 @@ def upload_claim(
     return claim
 
 
-@router.get("", response_model=list[ClaimRead])
-def list_claims(session: SessionDep):
+@router.get("", response_model=ClaimPage)
+def list_claims(
+    session: SessionDep,
+    status: ClaimStatus | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,  # le=100: không cho xin cả bảng
+):
+    # Đếm theo trạng thái bằng MỘT câu GROUP BY, không tải các hồ sơ về.
+    grouped = session.exec(select(Claim.status, func.count()).group_by(col(Claim.status))).all()
+    counts = {name: count for name, count in grouped}
+
     # col() giúp mypy hiểu Claim.id là cột nên có .desc(). Sắp hồ sơ mới nhất lên đầu.
-    return session.exec(select(Claim).order_by(col(Claim.id).desc())).all()
+    statement = select(Claim).order_by(col(Claim.id).desc())
+    if status:
+        statement = statement.where(Claim.status == status)
+    items = session.exec(statement.offset((page - 1) * page_size).limit(page_size)).all()
+
+    total = counts.get(status, 0) if status else sum(counts.values())
+    return {"items": items, "total": total, "counts": counts}
 
 
 @router.get("/{claim_id}", response_model=ClaimDetail)
@@ -134,7 +154,46 @@ def get_claim(claim_id: int, session: SessionDep):
     claim = session.get(Claim, claim_id)
     if claim is None:
         raise HTTPException(404, "Không tìm thấy hồ sơ")
-    return claim
+    return detail_of(claim, session)
+
+
+def detail_of(claim: Claim, session: SessionDep) -> ClaimDetail:
+    """Hồ sơ kèm quyết định và đề xuất của agent (nằm ở audit log, không nằm ở bảng claim).
+
+    Route nào trả ClaimDetail cũng phải đi qua đây, nếu không giao diện sẽ mất hai phần đó.
+    """
+    detail = ClaimDetail.model_validate(claim)
+    log = session.exec(
+        select(AuditLog).where(AuditLog.claim_id == claim.id, AuditLog.action == "decision")
+    ).first()  # mỗi hồ sơ chỉ được quyết định một lần
+    if log:
+        note = log.changes.get("note", [None, None])[1]  # [giá trị cũ, giá trị mới]
+        if note is not None:
+            # Che lại khi đọc: ghi chú cũ được lưu lúc hàm che tên còn bỏ sót nhiều cách viết.
+            note = mask_name_in_text(note, claim.patient_name)
+        detail.decision = DecisionRead(actor=log.actor, at=log.at, note=note)
+    detail.proposal = latest_proposal(claim, session)
+    return detail
+
+
+def latest_proposal(claim: Claim, session: SessionDep) -> ProposalRead | None:
+    log = session.exec(
+        select(AuditLog)
+        .where(AuditLog.claim_id == claim.id, AuditLog.action == "ai_proposal")
+        .order_by(col(AuditLog.id).desc())
+    ).first()
+    if log is None:
+        return None
+    # Quyết định cũng làm version tăng 1 nhưng không đổi dữ liệu, nên phải trừ ra.
+    decided = claim.status in (ClaimStatus.APPROVED, ClaimStatus.REJECTED)
+    data_version = claim.version - 1 if decided else claim.version
+    # "|" gộp dict. Trường thừa trong log (model, số token...) được Pydantic bỏ qua.
+    proposal = ProposalRead.model_validate(
+        log.changes | {"at": log.at, "outdated": log.changes["version"] != data_version}
+    )
+    # Che lại khi đọc: tên người bệnh có thể được sửa sau lúc đề xuất được ghi.
+    proposal.reason = mask_name_in_text(proposal.reason, claim.patient_name)
+    return proposal
 
 
 @router.get("/{claim_id}/file", response_class=FileResponse)
@@ -158,12 +217,18 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer
         raise HTTPException(404, "Không tìm thấy hồ sơ")
     if claim.status in LOCKED:
         raise HTTPException(409, "Không thể sửa hồ sơ ở trạng thái này")  # 409: xung đột
+    check_version(claim, body.version)
 
     # Chỉ những trường client gửi và có giá trị khác giá trị đang lưu.
-    sent = body.model_dump(exclude_unset=True)
+    sent = body.model_dump(exclude_unset=True, exclude={"version"})
     updates = {name: value for name, value in sent.items() if getattr(claim, name) != value}
     if not updates:
-        return claim  # không đổi gì thì không ghi audit log
+        return detail_of(claim, session)  # không đổi gì thì không ghi audit log
+
+    # AI không đọc được nhưng người duyệt đã nhập tay: từ đây xử lý như hồ sơ bình thường.
+    # Đây không phải là quyết định; duyệt hay từ chối vẫn phải qua route decision.
+    if claim.status == ClaimStatus.FAILED:
+        updates["status"] = ClaimStatus.NEEDS_REVIEW
 
     # Phải tạo log TRƯỚC khi sửa claim, nếu không sẽ mất giá trị cũ.
     log = AuditLog(
@@ -175,12 +240,22 @@ def update_claim(claim_id: int, body: ClaimUpdate, session: SessionDep, reviewer
         },
     )
     claim.sqlmodel_update(updates)  # chép các giá trị mới vào object
+    claim.version += 1
     claim.warnings = check_claim(claim)  # tính lại: sửa đúng thì cảnh báo tự mất
     session.add(claim)
     session.add(log)
     session.commit()  # một transaction: sửa hồ sơ và ghi log cùng thành công hoặc cùng không
     session.refresh(claim)
-    return claim
+    return detail_of(claim, session)
+
+
+def check_version(claim: Claim, seen: int) -> None:
+    """Từ chối nếu hồ sơ đã đổi từ lúc người duyệt đọc nó (seen: version họ đang nhìn thấy).
+
+    Gọi khi dòng đã được khóa: nếu không, hai request cùng lúc có thể cùng qua được bước này.
+    """
+    if claim.version != seen:
+        raise HTTPException(409, "Hồ sơ vừa thay đổi. Hãy xem lại rồi thực hiện lần nữa.")
 
 
 def describe_change(name: str, old: object, new: object) -> list[str | None]:
@@ -195,6 +270,28 @@ def as_text(value: object) -> str | None:
     return None if value is None else str(value)
 
 
+# Route thường (def, không async): FastAPI chạy nó ở một thread riêng, nên chờ Claude vài giây
+# không làm các request khác đứng lại.
+@router.post("/{claim_id}/assess", response_model=ClaimDetail)
+def assess(
+    claim_id: int, session: SessionDep, settings: SettingsDep, ai: AIDep, embedder: EmbedderDep
+):
+    """Chạy agent và ghi đề xuất. Không đổi trạng thái hay dữ liệu của hồ sơ."""
+    claim = session.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "Không tìm thấy hồ sơ")
+    if claim.status != ClaimStatus.NEEDS_REVIEW:
+        raise HTTPException(409, "Hồ sơ không ở trạng thái chờ duyệt")
+    try:
+        assess_claim(session, ai, embedder, settings, claim_id)
+    except StaleClaimError as error:  # bắt lớp con trước lớp cha
+        raise HTTPException(409, str(error)) from None
+    except ClaimError as error:  # agent không đi tới được đề xuất
+        raise HTTPException(502, str(error)) from None
+    session.refresh(claim)
+    return detail_of(claim, session)
+
+
 @router.post("/{claim_id}/decision", response_model=ClaimDetail)
 def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer: ReviewerDep):
     # Đây là đường DUY NHẤT đổi quyết định của hồ sơ. Không tool nào của AI được gọi.
@@ -204,8 +301,10 @@ def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer:
     # Chỉ hồ sơ đang chờ duyệt. Duyệt lần hai rơi vào đây và nhận 409.
     if claim.status != ClaimStatus.NEEDS_REVIEW:
         raise HTTPException(409, "Hồ sơ không ở trạng thái chờ duyệt")
+    check_version(claim, body.version)  # không để ai duyệt con số họ chưa nhìn thấy
 
     old_status = claim.status
+    claim.version += 1
     claim.status = ClaimStatus(body.decision)  # đổi chuỗi "approved" thành giá trị của enum
 
     # [giá trị cũ, giá trị mới], cùng định dạng với log của PATCH.
@@ -218,4 +317,4 @@ def decide_claim(claim_id: int, body: DecisionIn, session: SessionDep, reviewer:
     session.add(AuditLog(claim_id=claim_id, action="decision", actor=reviewer, changes=changes))
     session.commit()  # một transaction: đổi trạng thái và ghi log cùng được hoặc cùng không
     session.refresh(claim)
-    return claim
+    return detail_of(claim, session)

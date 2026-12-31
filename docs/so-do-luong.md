@@ -73,6 +73,7 @@ stateDiagram-v2
     uploaded --> extracting: việc nền bắt đầu
     extracting --> needs_review: đọc được
     extracting --> failed: lỗi
+    failed --> needs_review: người duyệt nhập tay
     needs_review --> approved: người duyệt chấp nhận
     needs_review --> rejected: người duyệt từ chối
     approved --> [*]
@@ -85,15 +86,20 @@ stateDiagram-v2
 | `needs_review` | được | được |
 | `extracting`, `approved`, `rejected` | 409 | 409 |
 
+Cả hai còn trả 409 khi `version` gửi lên không phải bản mới nhất.
+
 ## 4. Người duyệt sửa và quyết định
 
 ```mermaid
 flowchart TD
     a[GET /claims/id và /claims/id/file] --> b{AI đọc đúng?}
-    b -->|sai| c[PATCH: khóa dòng, sửa, tính lại cảnh báo,<br/>ghi audit log edit]
+    b -->|sai| v{PATCH: khóa dòng,<br/>version còn đúng?}
+    v -->|không| w[409: người khác vừa sửa]
+    w --> a
+    v -->|có| c[sửa, tăng version, tính lại cảnh báo,<br/>ghi audit log edit]
     c --> a
     b -->|đúng| d[POST /claims/id/decision]
-    d --> e{đang needs_review?}
+    d --> e{đang needs_review<br/>và version còn đúng?}
     e -->|không| f[409]
     e -->|có| g[đổi trạng thái và ghi audit log decision<br/>trong cùng một transaction]
 ```
@@ -155,7 +161,7 @@ Cách chấm: chữ thì bỏ qua hoa thường và dấu câu; tiền và ngày
 | --- | --- | --- | --- |
 | Trích xuất | đúng từng trường, chi phí mỗi hồ sơ | 08 | đã đo một lần |
 | Phiên bản prompt | bản mới hơn hay kém bản cũ | 15 | chưa |
-| Retrieval | recall@k, MRR | 17 | chưa |
+| Retrieval | recall@k, MRR | 17 | đã đo một lần |
 | Agent | kết luận, số tiền, trích dẫn | 20 | chưa |
 | Hồi quy | chất lượng có tụt sau khi đổi code | 21 | chưa |
 

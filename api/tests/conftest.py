@@ -27,6 +27,7 @@ Start it first: `docker compose up -d db`. Set TEST_DATABASE_URL to use another 
 # - Vì sao ở đây: test không được gọi mạng.
 
 import os
+import socket
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -98,6 +99,25 @@ def session(engine: Engine) -> Iterator[Session]:
         with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+# autouse=True: chạy cho MỌI test, không cần khai báo. Nếu một test quên dùng client giả thì nó
+# hỏng ngay, thay vì âm thầm gọi Claude hay Voyage thật và tốn tiền.
+# psycopg nối database bằng thư viện C (libpq) nên không đi qua đây.
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_connect = socket.socket.connect
+
+    def connect(sock: socket.socket, address: Any) -> Any:
+        # Địa chỉ dạng (host, port, ...); socket kiểu khác (Unix) là một chuỗi đường dẫn.
+        if isinstance(address, tuple) and address[0] not in LOCAL_HOSTS:
+            raise RuntimeError("Test không được gọi ra mạng")
+        return real_connect(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
 
 
 # Key giả chỉ dùng trong test. Hai người để kiểm tra audit log ghi đúng tên.

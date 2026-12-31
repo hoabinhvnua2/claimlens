@@ -149,6 +149,7 @@ def save_result(session: Session, claim: Claim, result: ExtractionResult) -> Non
     ]
     claim.warnings = check_claim(claim)  # kiểm tra đúng những gì sẽ được lưu
     claim.status = ClaimStatus.NEEDS_REVIEW
+    claim.version += 1  # dữ liệu đã đổi, màn hình mở trước đó là bản cũ
 
     # Lưu model và số token để sau này tính chi phí và so sánh.
     usage = {

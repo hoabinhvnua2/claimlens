@@ -1,6 +1,6 @@
 # Tổng hợp tiến độ ClaimLens
 
-Cập nhật: 29/12/2026. Nội dung từng bài xem ở [README.md](README.md).
+Cập nhật: 30/12/2026. Nội dung từng bài xem ở [README.md](README.md).
 
 ✅ đã xong và đã kiểm tra · 🟡 đang làm · ⬜ chưa làm
 
@@ -62,20 +62,20 @@ Dấu ✅ nghĩa là **code đã có và chạy được**, không có nghĩa l�
 
 ### Chặng 3. RAG
 
-- 🟡 16. Embedding và pgvector: đã index thật và thử tìm, **chưa đo chất lượng** (bài 17)
-- ⬜ 17. Đo retrieval
-- ⬜ 18. Hybrid search và rerank
+- 🟡 16. Embedding và pgvector: đã index thật và thử tìm, **chờ bạn trả lời câu hỏi ôn**
+- 🟡 17. Đo retrieval: đã đo mốc đầu (`docs/ket-qua-retrieval.md`), **chờ bạn soát bộ câu hỏi**
+- 🟡 18. Tìm lai và rerank: đã đo 5 cách, chọn hybrid, **chờ bạn trả lời câu hỏi ôn**
 
 ### Chặng 4. Giao diện và agent
 
-- ⬜ 10. Màn hình duyệt (React)
-- ⬜ 11. Agent
-- ⬜ 19. RAG trong agent
-- ⬜ 20. Đánh giá agent
+- 🟡 10. Màn hình duyệt: đã làm và thử trên trình duyệt, **chờ bạn tải `hoso_02` thật và trả lời câu hỏi ôn**
+- 🟡 11. Agent: đã làm, chạy thật `hoso_01`, `02`, `05` (mỗi hồ sơ một lần), **chờ bạn xem khung đề xuất trên trình duyệt và trả lời câu hỏi ôn**
+- 🟡 19. RAG trong agent: đã làm và đo (`docs/ket-qua-rag-agent.md`, mỗi ô một lần), **chờ bạn xem khung đề xuất trên trình duyệt và trả lời câu hỏi ôn**
+- 🟡 20. Đánh giá agent: đã đo 60 lần và judge (`docs/ket-qua-agent.md`), **chờ bạn soát đáp án và trả lời câu hỏi ôn**
 
 ### Chặng 5. Hoàn thiện
 
-- ⬜ 12. MCP server
+- 🟡 12. MCP server: đã thử trong Claude Desktop, hai câu hỏi trả đúng, **chờ bạn trả lời câu hỏi ôn**
 - ⬜ 13. CI và phát hành
 - ⬜ 21. Vận hành
 - ⬜ 14. Memory

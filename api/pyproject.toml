@@ -1,10 +1,10 @@
 [project]
 name = "claimlens"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-assisted review of hospital insurance claims"
 readme = "README.md"
 authors = [
-    { name = "hoabinh", email = "tranhoabinh.tha.hua@gmail.com" }
+    { name = "hoabinh" }
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -12,6 +12,7 @@ dependencies = [
     "anthropic>=2.25.0",
     "fastapi[standard]>=0.168.4",
     "httpx>=0.29.0",
+    "mcp>=2.4.1",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",

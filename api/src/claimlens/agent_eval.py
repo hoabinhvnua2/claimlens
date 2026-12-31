@@ -1,0 +1,269 @@
+"""Chạy agent trên các tình huống có đáp án (samples/agent_cases.json) rồi chấm bằng CODE."""
+
+# KHÁI NIỆM: chạy trong transaction rồi rollback
+# - Là gì: mở một transaction bọc ngoài; commit() bên trong chỉ tạo savepoint, cuối cùng hủy hết.
+# - Mạnh: chạy đúng code thật mà database dev không đầy hồ sơ thử. Yếu: xong là không còn gì trong
+#   database để xem lại, nên kết quả phải ghi ra file.
+# - Khi nào dùng: chạy thử code có ghi dữ liệu trên dữ liệu tạm.
+# - Vì sao ở đây: vài chục lần chạy sẽ làm rác màn hình duyệt. Cách khác: một database riêng.
+#
+# KHÁI NIỆM: chạy lặp lại trong eval
+# - Model không cho kết quả giống nhau mỗi lần. Một lần đúng không biết là chắc hay may, nên mỗi
+#   tình huống chạy nhiều lần và đếm cả số tình huống đúng ở MỌI lần.
+
+import hashlib
+import json
+import time
+from collections import Counter
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+from anthropic import Anthropic, APIError
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import Engine
+from sqlmodel import Session
+
+from claimlens.agent import SYSTEM_PROMPT, Assessment, assess_claim
+from claimlens.config import Settings
+from claimlens.embeddings import Embedder, Embeddings, InputType
+from claimlens.errors import ClaimError
+from claimlens.evaluation import PRICES
+from claimlens.models import Claim, ClaimStatus, LineItem
+from claimlens.rules import check_claim
+from claimlens.schemas import ClaimData
+from claimlens.tools import get_claim
+
+CRITERIA = ("recommendation", "payout", "excluded", "articles")
+
+
+class Expected(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recommendation: Literal["approve", "reject", "needs_more_info"]
+    payout_vnd: int | None  # None: không chấm
+    excluded: list[int] | None  # vị trí dòng (từ 0) phải bị loại; None: không chấm
+    articles: list[int]  # các Điều bắt buộc phải trích; [] là không chấm
+
+
+class Case(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    policy_id: str
+    sample: str | None = None  # file đáp án trích xuất trong samples/
+    claim: ClaimData | None = None  # hoặc dữ liệu viết thẳng trong file tình huống
+    expect: Expected
+    note: str = ""
+
+
+class Run(BaseModel):
+    """Một lần chạy một tình huống; lưu ra file để chấm lại và để judge đọc."""
+
+    case_id: str
+    number: int
+    claim: dict[str, Any]  # đúng dạng model đã thấy (tên đã che)
+    assessment: Assessment | None
+    error: str | None
+    seconds: float
+    grades: dict[str, bool | None]
+
+
+def load_cases(samples: Path) -> list[Case]:
+    raw = json.loads((samples / "agent_cases.json").read_text(encoding="utf-8"))
+    return [Case.model_validate(item) for item in raw]
+
+
+def build_claim(case: Case, samples: Path) -> Claim:
+    """Dựng hồ sơ thẳng từ đáp án, để đo riêng agent và không tốn tiền trích xuất."""
+    data = case.claim
+    if data is None:
+        if case.sample is None:
+            raise ValueError(f"{case.id}: cần sample hoặc claim")
+        data = ClaimData.model_validate_json((samples / case.sample).read_text(encoding="utf-8"))
+    claim = Claim(
+        policy_id=case.policy_id,
+        status=ClaimStatus.NEEDS_REVIEW,
+        file_path="eval",
+        media_type="application/pdf",
+        **data.model_dump(exclude={"line_items"}),
+    )
+    claim.line_items = [LineItem(**item.model_dump()) for item in data.line_items]
+    claim.warnings = check_claim(claim)
+    return claim
+
+
+@contextmanager
+def rolled_back_session(engine: Engine) -> Iterator[Session]:
+    """Session mà mọi thay đổi, kể cả đã commit(), đều bị hủy khi ra khỏi khối with."""
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+                yield session
+        finally:
+            transaction.rollback()
+
+
+class CachedEmbedder:
+    """Nhớ vector của câu đã embed và đợi rồi thử lại khi bị 429, cho gói Voyage miễn phí."""
+
+    def __init__(
+        self, inner: Embedder, wait: Callable[[float], None] = time.sleep, attempts: int = 5
+    ) -> None:
+        self.inner = inner
+        self.model = inner.model
+        self.wait = wait
+        self.attempts = attempts
+        self.cache: dict[tuple[str, str], list[float]] = {}
+
+    def embed(self, texts: list[str], input_type: InputType) -> Embeddings:
+        missing = [t for t in dict.fromkeys(texts) if (input_type, t) not in self.cache]
+        tokens = 0
+        if missing:
+            result = self.call(missing, input_type)
+            tokens = result.tokens
+            for text, vector in zip(missing, result.vectors, strict=True):
+                self.cache[(input_type, text)] = vector
+        return Embeddings([self.cache[(input_type, t)] for t in texts], tokens)
+
+    def call(self, texts: list[str], input_type: InputType) -> Embeddings:
+        for _ in range(self.attempts - 1):
+            try:
+                return self.inner.embed(texts, input_type)
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code != 429:
+                    raise
+                self.wait(30)
+        return self.inner.embed(texts, input_type)  # lần cuối: lỗi thì để lỗi bay ra
+
+
+def run_case(
+    session: Session,
+    client: Anthropic,
+    embedder: Embedder,
+    settings: Settings,
+    case: Case,
+    samples: Path,
+    number: int,
+) -> Run:
+    claim = build_claim(case, samples)
+    session.add(claim)
+    session.commit()
+    assert claim.id is not None
+    snapshot = get_claim(session, claim.id)
+    assessment, error = None, None
+    start = time.perf_counter()
+    try:
+        assessment = assess_claim(session, client, embedder, settings, claim.id)
+    except (ClaimError, APIError, httpx.HTTPError) as problem:
+        error = type(problem).__name__  # chỉ ghi loại lỗi
+    return Run(
+        case_id=case.id,
+        number=number,
+        claim=snapshot,
+        assessment=assessment,
+        error=error,
+        seconds=time.perf_counter() - start,
+        grades=grade(case.expect, snapshot, assessment),
+    )
+
+
+def grade(
+    expect: Expected, claim: dict[str, Any], assessment: Assessment | None
+) -> dict[str, bool | None]:
+    """True/False cho từng tiêu chí; None là không chấm. Không ra đề xuất thì tính là SAI."""
+    graded = {
+        "recommendation": True,
+        "payout": expect.payout_vnd is not None,
+        "excluded": expect.excluded is not None,
+        "articles": bool(expect.articles),
+    }
+    if assessment is None:
+        return {name: False if wanted else None for name, wanted in graded.items()}
+
+    # Counter: đếm cả số lần, vì hai dòng có thể trùng tên và số tiền.
+    wanted_lines = Counter(
+        (claim["line_items"][i]["description"], claim["line_items"][i]["amount_vnd"])
+        for i in expect.excluded or []
+    )
+    actual_lines = Counter((item.description, item.amount_vnd) for item in assessment.excluded)
+    cited = {clause.article for clause in assessment.clauses}
+    correct = {
+        "recommendation": assessment.recommendation == expect.recommendation,
+        "payout": assessment.payout_vnd == expect.payout_vnd,
+        "excluded": actual_lines == wanted_lines,
+        "articles": set(expect.articles) <= cited,  # "<=": là tập con
+    }
+    return {name: correct[name] if graded[name] else None for name in CRITERIA}
+
+
+def passed(run: Run) -> bool:
+    return all(value is not False for value in run.grades.values())
+
+
+def cost_usd(run: Run) -> float:
+    a = run.assessment
+    if a is None or a.model not in PRICES:
+        return 0.0
+    price_in, price_out = PRICES[a.model]
+    return (a.input_tokens * price_in + a.output_tokens * price_out) / 1_000_000
+
+
+def prompt_version() -> str:
+    return hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:8]
+
+
+def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) -> str:
+    done = [run for run in runs if run.assessment]
+    lines = [
+        f"# Eval agent, {date}",
+        "",
+        # Ngoặc đơn: cho người đọc biết hai chuỗi này cố ý nối làm một phần tử.
+        (
+            f"Model: `{settings.agent_model}`, effort: `{settings.claude_effort}`, "
+            f"prompt: `{prompt_version()}`, {len(cases)} tình huống, {len(runs)} lần chạy"
+        ),
+        "",
+        "| Tiêu chí | Đúng / được chấm |",
+        "| --- | --- |",
+    ]
+    for name in CRITERIA:
+        values = [run.grades[name] for run in runs if run.grades[name] is not None]
+        lines.append(f"| {name} | {sum(map(bool, values))}/{len(values)} |")
+
+    lines += ["", "| Tình huống | Mong đợi | Các lần trả lời | Đạt |", "| --- | --- | --- | --- |"]
+    stable = 0
+    for case in cases:
+        mine = [run for run in runs if run.case_id == case.id]
+        if not mine:
+            continue
+        answers = ", ".join(
+            run.assessment.recommendation if run.assessment else f"lỗi {run.error}" for run in mine
+        )
+        good = sum(passed(run) for run in mine)
+        stable += good == len(mine)
+        lines.append(
+            f"| {case.id} | {case.expect.recommendation} | {answers} | {good}/{len(mine)} |"
+        )
+
+    refused = sum(not step.ok for run in done if run.assessment for step in run.assessment.steps)
+    steps = sum(len(run.assessment.steps) for run in done if run.assessment)
+    tokens_in = sum(run.assessment.input_tokens for run in done if run.assessment)
+    tokens_out = sum(run.assessment.output_tokens for run in done if run.assessment)
+    total_cost = sum(map(cost_usd, runs))
+    lines += [
+        "",
+        f"- Tình huống đạt ở MỌI lần: {stable}/{len(cases)}",
+        f"- Lần chạy không ra đề xuất: {len(runs) - len(done)}",
+        f"- Lời gọi tool: {steps}, bị từ chối: {refused}",
+        f"- Token: {tokens_in} vào, {tokens_out} ra",
+        f"- Chi phí Claude: {total_cost:.4f} USD, trung bình {total_cost / len(runs):.4f} mỗi lần",
+        (
+            f"- Thời gian trung bình: {sum(r.seconds for r in runs) / len(runs):.1f} giây "
+            "(gồm cả lúc đợi giới hạn của Voyage)"
+        ),
+    ]
+    return "\n".join(lines) + "\n"

@@ -46,6 +46,7 @@ class Policy(SQLModel, table=True):
     coverage_percent: int
     annual_limit_vnd: int = Field(sa_type=BigInteger)
     used_vnd: int = Field(default=0, sa_type=BigInteger)
+    effective_date: date | None = None  # mốc tính thời gian chờ; None là chưa biết
     exclusions: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
 
 
@@ -64,6 +65,15 @@ class Claim(SQLModel, table=True):
     total_vnd: int | None = Field(default=None, sa_type=BigInteger)
     # default_factory=list: mỗi object có một list riêng. sa_column JSON: lưu list vào cột JSON.
     warnings: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    # KHÁI NIỆM: optimistic locking (khóa lạc quan)
+    # - Là gì: mỗi lần dữ liệu hồ sơ đổi thì version tăng 1. Client gửi lại số version nó đã đọc;
+    #   khác số trong database nghĩa là có người sửa ở giữa, server trả 409. Giống ETag và If-Match
+    #   của HTTP, hoặc @VersionColumn() của TypeORM.
+    # - Mạnh: không giữ khóa trong lúc người duyệt đọc giấy tờ. Yếu: người lưu sau phải làm lại.
+    # - Khi nào dùng: nhiều người sửa được cùng một dòng nhưng ít khi trùng nhau.
+    # - Vì sao ở đây: with_for_update chỉ khóa trong một request, không biết màn hình của người
+    #   duyệt đã cũ. Khóa từ lúc mở hồ sơ thì ai quên đóng tab sẽ làm hồ sơ bị kẹt.
+    version: int = Field(default=1, sa_column_kwargs={"server_default": "1"})
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )
@@ -127,7 +137,9 @@ class ClaimUpdate(BaseModel):
     # Trường lạ (ví dụ "status") bị từ chối bằng lỗi 422, thay vì lặng lẽ bỏ qua.
     model_config = ConfigDict(extra="forbid")
 
-    # Trường nào cũng có mặc định None để client chỉ cần gửi trường muốn sửa.
+    # Bắt buộc: client quên gửi thì nhận 422, thay vì lặng lẽ ghi đè bản sửa của người khác.
+    version: int
+    # Các trường còn lại có mặc định None để client chỉ cần gửi trường muốn sửa.
     # pattern: không nhận dấu "*". API trả tên đã che ("N*** V***"); nếu client gửi nguyên chuỗi
     # đó lại thì tên thật trong database sẽ bị ghi đè mất.
     patient_name: str | None = Field(default=None, schema_extra={"pattern": r"^[^*]*$"})
@@ -156,12 +168,64 @@ class ClaimRead(SQLModel):
     created_at: datetime
 
 
+# KHÁI NIỆM: phân trang theo trang (offset)
+# - Là gì: client xin trang số N; server bỏ qua (N-1)*cỡ_trang dòng rồi lấy tiếp (OFFSET, LIMIT).
+# - Mạnh: đơn giản, nhảy thẳng tới trang bất kỳ, biết tổng số trang. Yếu: trang càng xa càng chậm;
+#   có dòng mới chen vào thì một dòng có thể hiện ở hai trang.
+# - Cách khác: cursor ("lấy tiếp sau id X"): ổn định và nhanh hơn, nhưng không nhảy trang được.
+# - Vì sao ở đây: số hồ sơ nhỏ, người duyệt cần biết còn bao nhiêu trang.
+class ClaimPage(BaseModel):
+    items: list[ClaimRead]
+    total: int  # số hồ sơ khớp bộ lọc, để tính số trang
+    counts: dict[ClaimStatus, int]  # số hồ sơ theo trạng thái, cho các tab
+
+
+class DecisionRead(BaseModel):
+    """Quyết định đã ghi của hồ sơ, lấy từ audit log."""
+
+    actor: str
+    at: datetime
+    note: str | None  # đã che tên người bệnh từ lúc ghi log
+
+
+class ExcludedItem(BaseModel):
+    description: str
+    amount_vnd: int
+    articles: list[int] = []  # số Điều làm căn cứ; rỗng ở đề xuất ghi trước bài 19
+
+
+class CitedClause(BaseModel):
+    article: int
+    title: str
+
+
+class ProposalStep(BaseModel):
+    tool: str
+    ok: bool
+
+
+class ProposalRead(BaseModel):
+    """Đề xuất mới nhất của agent, lấy từ audit log. Chỉ để tham khảo, không phải quyết định."""
+
+    recommendation: Literal["approve", "reject", "needs_more_info"]
+    reason: str
+    payout_vnd: int | None
+    excluded: list[ExcludedItem]
+    clauses: list[CitedClause] = []  # mọi Điều agent đã trích, kèm tiêu đề
+    steps: list[ProposalStep]  # không trả tham số model đã gửi
+    at: datetime
+    outdated: bool  # hồ sơ đã sửa sau khi agent đánh giá
+
+
 class ClaimDetail(ClaimRead):
     admission_date: date | None
     discharge_date: date | None
     diagnosis: str | None
     line_items: list[LineItemRead]
+    version: int  # client gửi lại số này khi sửa hoặc quyết định
     patient_name: str | None
+    decision: DecisionRead | None = None  # None khi chưa ai duyệt
+    proposal: ProposalRead | None = None  # None khi chưa chạy agent
 
     # KHÁI NIỆM: field_serializer
     # - Là gì: hàm đổi giá trị một trường ngay lúc xuất ra JSON, giống @Transform() của
@@ -188,4 +252,5 @@ class DecisionIn(BaseModel):
 
     # Không có giá trị mặc định nên bắt buộc phải gửi: body rỗng không thể thành "duyệt".
     decision: Literal["approved", "rejected"]
+    version: int  # bản hồ sơ người duyệt đang nhìn thấy
     note: str | None = Field(default=None, max_length=500)  # lý do, tối đa 500 ký tự

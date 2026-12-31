@@ -1,0 +1,178 @@
+"""Phần chấm và phần chạy eval, với client giả."""
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import Engine
+from sqlmodel import Session
+from test_agent import SEARCH, ScriptedAI, payout, submit
+from test_retrieval import FakeEmbedder
+from test_tools import add_clauses, add_policy, ids_of
+
+from claimlens.agent_eval import (
+    CachedEmbedder,
+    Case,
+    build_claim,
+    load_cases,
+    passed,
+    report,
+    rolled_back_session,
+    run_case,
+)
+from claimlens.config import Settings
+from claimlens.errors import ClaimError
+from claimlens.judge import Verdict, judge, with_policy
+from claimlens.models import Policy
+from claimlens.tools import calculate_payout
+
+SAMPLES = Path(__file__).parents[2] / "samples"
+CASES = {case.id: case for case in load_cases(SAMPLES)}
+
+
+def add_real_policies(session: Session) -> None:
+    add_policy(session, id="P-001")
+    add_policy(
+        session,
+        id="P-002",
+        deductible_vnd=0,
+        coverage_percent=100,
+        annual_limit_vnd=20_000_000,
+        used_vnd=15_000_000,
+    )
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=list(CASES))
+def test_expected_answers_agree_with_the_payout_code(session: Session, case: Case) -> None:
+    """Đáp án soạn tay phải khớp phép tính của code, nếu không là đáp án sai."""
+    add_real_policies(session)
+    claim = build_claim(case, SAMPLES)
+    session.add(claim)
+    session.flush()
+    assert claim.id is not None
+    if case.expect.recommendation == "approve":
+        assert claim.warnings == []
+    if case.expect.payout_vnd is not None:
+        assert case.expect.excluded is not None
+        excluded = [ids_of(claim)[i] for i in case.expect.excluded]
+        result = calculate_payout(session, claim.id, excluded)
+        assert result["payout_vnd"] == case.expect.payout_vnd
+
+
+def run_once(session: Session, ai: ScriptedAI, case_id: str) -> Any:
+    add_real_policies(session)
+    add_clauses(session, "P-001")
+    return run_case(
+        session,
+        ai,  # type: ignore[arg-type]
+        FakeEmbedder(),
+        Settings(),
+        CASES[case_id],
+        SAMPLES,
+        1,
+    )
+
+
+def test_right_answer_passes_and_is_reported(session: Session) -> None:
+    ai = ScriptedAI([SEARCH], [payout()], [submit("approve")])
+
+    run = run_once(session, ai, "hoso_01")
+
+    assert run.grades == {
+        "recommendation": True,
+        "payout": True,
+        "excluded": True,
+        "articles": None,  # tình huống này không đòi Điều nào
+    }
+    assert passed(run)
+    text = report([CASES["hoso_01"]], [run], Settings(), "2026-12-30")
+    assert "| recommendation | 1/1 |" in text
+
+
+def test_wrong_and_missing_answers_count_as_wrong(session: Session) -> None:
+    ai = ScriptedAI([SEARCH], [payout()], [submit("needs_more_info")])
+    wrong = run_once(session, ai, "hoso_01")
+    assert wrong.grades["recommendation"] is False
+    assert not passed(wrong)
+
+
+def test_agent_failure_is_recorded_not_raised(session: Session) -> None:
+    run = run_once(session, ScriptedAI([("get_claim", {})]), "hoso_01")
+
+    assert run.error == "ClaimError"
+    assert run.grades["payout"] is False
+
+
+def test_nothing_survives_a_rolled_back_session(engine: Engine) -> None:
+    with rolled_back_session(engine) as session:
+        add_policy(session, id="P-TEMP")
+        session.commit()
+
+    with Session(engine) as fresh:
+        assert fresh.get(Policy, "P-TEMP") is None
+
+
+def test_embedder_reuses_vectors_and_waits_on_429() -> None:
+    request = httpx.Request("POST", "https://example.invalid")
+    calls: list[list[str]] = []
+    waits: list[float] = []
+
+    class Limited(FakeEmbedder):
+        def embed(self, texts, input_type):  # type: ignore[no-untyped-def]
+            calls.append(texts)
+            if len(calls) == 1:
+                response = httpx.Response(429, request=request)
+                raise httpx.HTTPStatusError("429", request=request, response=response)
+            return super().embed(texts, input_type)
+
+    embedder = CachedEmbedder(Limited(), wait=waits.append)
+
+    first = embedder.embed(["a", "b"], "query")
+    second = embedder.embed(["b", "a"], "query")
+
+    assert waits == [30]
+    assert calls == [["a", "b"], ["a", "b"]]  # lần gọi lại sau 429; lần embed sau lấy từ cache
+    assert second.vectors == list(reversed(first.vectors))
+
+
+class FakeJudge:
+    def __init__(self, stop_reason: str = "end_turn") -> None:
+        self.stop_reason = stop_reason
+        self.request: dict[str, Any] = {}
+        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self.parse))
+
+    def parse(self, **request: Any) -> SimpleNamespace:
+        self.request = request
+        return SimpleNamespace(
+            stop_reason=self.stop_reason,
+            parsed_output=Verdict(accurate=True, grounded=False, useful=True, comment="thiếu"),
+            model="fake-judge",
+            usage=SimpleNamespace(input_tokens=10, output_tokens=2),
+        )
+
+
+def test_judge_sees_the_claim_proposal_and_clauses() -> None:
+    client = FakeJudge()
+
+    result = judge(client, "fake", {"id": 1}, {"reason": "Lý do X"}, ["Điều 1"])  # type: ignore[arg-type]
+
+    content = client.request["messages"][0]["content"]
+    assert "Lý do X" in content and "Điều 1" in content
+    assert result.verdict.grounded is False
+
+
+def test_judge_that_is_cut_off_gives_no_score() -> None:
+    with pytest.raises(ClaimError, match="max_tokens"):
+        judge(FakeJudge("max_tokens"), "fake", {}, {}, [])  # type: ignore[arg-type]
+
+
+def test_judge_gets_the_policy_figures_the_agent_saw(session: Session) -> None:
+    add_policy(session)
+
+    result = with_policy(session, {"policy_id": "P-TEST", "admission_date": "2025-01-11"})
+
+    assert result["hop_dong"]["effective_date"] == "2025-01-01"
+    assert result["hop_dong"]["days_from_effective_to_admission"] == 10
+    assert result["hop_dong"]["annual_limit_vnd"] == 50_000_000
