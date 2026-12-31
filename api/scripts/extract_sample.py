@@ -10,9 +10,10 @@ from pathlib import Path
 
 from claimlens.ai import get_ai
 from claimlens.config import get_settings
-from claimlens.evaluation import MEDIA_TYPES, PRICES
+from claimlens.evaluation import MEDIA_TYPES
 from claimlens.extraction import extract
 from claimlens.masking import mask_name
+from claimlens.pricing import cost_usd
 
 SAMPLES = Path(__file__).parents[2] / "samples"
 
@@ -40,9 +41,8 @@ def main() -> None:
         print(f"model: {result.model}, effort: {settings.claude_effort}")
         print(f"token: {result.input_tokens} vào, {result.output_tokens} ra")
         print(f"thời gian: {seconds:.1f} giây")
-        if result.model in PRICES:
-            price_in, price_out = PRICES[result.model]
-            cost = (result.input_tokens * price_in + result.output_tokens * price_out) / 1_000_000
+        cost = cost_usd(result.model, result.input_tokens, result.output_tokens)
+        if cost is not None:
             print(f"chi phí ước tính: {cost:.4f} USD")
 
 

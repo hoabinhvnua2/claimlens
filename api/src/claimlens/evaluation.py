@@ -26,18 +26,11 @@ from anthropic import Anthropic
 
 from claimlens.config import Settings
 from claimlens.extraction import ExtractionResult, extract, prompt_version
+from claimlens.pricing import cost_usd
 from claimlens.rules import find_problems
 from claimlens.schemas import ClaimData, ExtractedItem
 
 MEDIA_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".png": "image/png"}
-
-# USD cho 1 triệu token (vào, ra), tra tháng 12/2026. Giá có thể đổi.
-# Giá Haiku ở đây là cho prompt dưới 100.000 token.
-PRICES = {
-    "claude-opus-5-6": (4.0, 20.0),
-    "claude-sonnet-5-6": (2.0, 10.0),
-    "claude-haiku-5-5": (0.1, 0.5),
-}
 
 TEXT_FIELDS = ("patient_name", "hospital", "diagnosis")
 EXACT_FIELDS = ("admission_date", "discharge_date", "total_vnd")
@@ -155,14 +148,6 @@ def run_eval(
     return scores
 
 
-def cost_usd(item: FileScore) -> float | None:
-    """None nếu không biết giá của model đã trả lời (ví dụ model dự phòng)."""
-    if item.model not in PRICES:
-        return None
-    price_in, price_out = PRICES[item.model]
-    return (item.input_tokens * price_in + item.output_tokens * price_out) / 1_000_000
-
-
 def report(scores: list[FileScore], settings: Settings, date: str, group: str | None = None) -> str:
     """Bảng Markdown: độ đúng từng trường, chi phí, và những chỗ sai."""
     total = len(scores)
@@ -181,7 +166,11 @@ def report(scores: list[FileScore], settings: Settings, date: str, group: str | 
     lines += [f"| {field} | {sum(s.correct[field] for s in scores)}/{total} |" for field in FIELDS]
     found = sum(s.lines_found for s in scores)
     expected = sum(s.lines_expected for s in scores)
-    costs = [cost for s in scores if (cost := cost_usd(s)) is not None]
+    costs = [
+        cost
+        for s in scores
+        if (cost := cost_usd(s.model, s.input_tokens, s.output_tokens)) is not None
+    ]
     lines += [
         "",
         f"- Hồ sơ ra đúng cảnh báo: {sum(s.warnings_ok for s in scores)}/{total}",

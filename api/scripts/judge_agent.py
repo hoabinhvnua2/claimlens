@@ -20,8 +20,8 @@ from claimlens.agent_eval import Run
 from claimlens.ai import get_ai
 from claimlens.db import engine
 from claimlens.errors import ClaimError
-from claimlens.evaluation import PRICES
 from claimlens.judge import CRITERIA, judge, with_policy
+from claimlens.pricing import cost_usd
 from claimlens.retrieval import policy_clauses
 
 PROPOSAL_FIELDS = {"recommendation", "reason", "payout_vnd", "excluded", "clauses"}
@@ -82,8 +82,7 @@ def run_judge(runs: list[Run], model: str, output: Path) -> None:
             continue
         results[key(run)] = verdict.model_dump()
         output.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-        price_in, price_out = PRICES.get(verdict.model, (0.0, 0.0))
-        cost += (verdict.input_tokens * price_in + verdict.output_tokens * price_out) / 1_000_000
+        cost += cost_usd(verdict.model, verdict.input_tokens, verdict.output_tokens) or 0.0
         print(f"{key(run)}: đã chấm")
     print(f"Đã lưu {len(results)} điểm vào {output}; chi phí ước tính {cost:.4f} USD")
 

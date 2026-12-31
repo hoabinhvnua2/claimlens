@@ -29,8 +29,8 @@ from claimlens.agent import SYSTEM_PROMPT, Assessment, assess_claim
 from claimlens.config import Settings
 from claimlens.embeddings import Embedder, Embeddings, InputType
 from claimlens.errors import ClaimError
-from claimlens.evaluation import PRICES
 from claimlens.models import Claim, ClaimStatus, LineItem
+from claimlens.pricing import cost_usd
 from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
 from claimlens.tools import get_claim
@@ -204,12 +204,11 @@ def passed(run: Run) -> bool:
     return all(value is not False for value in run.grades.values())
 
 
-def cost_usd(run: Run) -> float:
+def run_cost(run: Run) -> float:
     a = run.assessment
-    if a is None or a.model not in PRICES:
+    if a is None:
         return 0.0
-    price_in, price_out = PRICES[a.model]
-    return (a.input_tokens * price_in + a.output_tokens * price_out) / 1_000_000
+    return cost_usd(a.model, a.input_tokens, a.output_tokens) or 0.0
 
 
 def prompt_version() -> str:
@@ -253,7 +252,7 @@ def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) ->
     steps = sum(len(run.assessment.steps) for run in done if run.assessment)
     tokens_in = sum(run.assessment.input_tokens for run in done if run.assessment)
     tokens_out = sum(run.assessment.output_tokens for run in done if run.assessment)
-    total_cost = sum(map(cost_usd, runs))
+    total_cost = sum(map(run_cost, runs))
     lines += [
         "",
         f"- Tình huống đạt ở MỌI lần: {stable}/{len(cases)}",
