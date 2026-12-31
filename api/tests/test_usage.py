@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 import pytest
-from anthropic import APIConnectionError
+from anthropic import APIConnectionError, omit
 from conftest import FakeAI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -80,6 +80,22 @@ def test_every_agent_step_and_search_is_recorded(session: Session) -> None:
     assert (search.model, search.input_tokens, search.prompt) == ("fake-embedding", 2, None)
     assert recorded[0].prompt == agent_eval.prompt_version()
     assert "Khang" not in "".join(c.model_dump_json() for c in recorded)
+
+
+def test_cache_tokens_are_recorded_and_the_switch_works(session: Session) -> None:
+    add_policy(session)
+    claim = add_claim(session, HOSO_01)
+    assert claim.id is not None
+    ai_on, ai_off = ScriptedAI([submit("needs_more_info")]), ScriptedAI([submit("needs_more_info")])
+
+    result = run(session, ai_on, claim)  # Settings() mặc định: bật cache
+    settings = Settings(agent_prompt_cache=False)
+    assess_claim(session, ai_off, FakeEmbedder(), settings, claim.id)  # type: ignore[arg-type]
+
+    assert (result.cache_write_tokens, result.cache_read_tokens) == (50, 0)
+    assert (calls(session)[0].cache_write_tokens, calls(session)[0].cache_read_tokens) == (50, 0)
+    assert ai_on.requests[0]["cache_control"] == {"type": "ephemeral"}
+    assert ai_off.requests[0]["cache_control"] is omit  # SDK bỏ tham số này khỏi request
 
 
 def test_steps_before_a_network_failure_are_kept(session: Session) -> None:

@@ -4,6 +4,7 @@ Chạy trong api/ (cần database đã migrate, seed và index điều khoản):
   uv run python scripts/evaluate_agent.py                     # chỉ cho biết sẽ chạy gì
   uv run python scripts/evaluate_agent.py --yes               # 20 tình huống, mỗi cái 3 lần
   uv run python scripts/evaluate_agent.py --yes --runs 1 hoso_01 thoi_gian_cho
+  uv run python scripts/evaluate_agent.py --yes --no-cache   # tắt prompt caching để so sánh
 Hồ sơ thử bị hủy sau mỗi lần chạy; kết quả nằm trong data/eval/.
 """
 
@@ -38,9 +39,15 @@ def main() -> None:
     parser.add_argument("cases", nargs="*", help="id tình huống; bỏ trống là tất cả")
     parser.add_argument("--runs", type=int, default=3, help="số lần chạy mỗi tình huống")
     parser.add_argument("--yes", action="store_true", help="đồng ý gọi Claude thật (tốn tiền)")
+    # BooleanOptionalAction: tự tạo cả --cache lẫn --no-cache.
+    parser.add_argument(
+        "--cache", action=argparse.BooleanOptionalAction, help="bật/tắt prompt caching"
+    )
     args = parser.parse_args()
 
     settings = get_settings()
+    if args.cache is not None:
+        settings = settings.model_copy(update={"agent_prompt_cache": args.cache})
     cases = [c for c in load_cases(SAMPLES) if not args.cases or c.id in args.cases]
     if not cases or args.runs < 1:
         print("Không có gì để chạy")
@@ -50,6 +57,7 @@ def main() -> None:
         print(f"Sẽ chạy {total} lần agent bằng {settings.agent_model}. Thêm --yes để chạy thật.")
         return
 
+    print(f"Prompt caching: {'bật' if settings.agent_prompt_cache else 'tắt'}")
     now = datetime.now()
     RESULTS.mkdir(parents=True, exist_ok=True)
     saved = RESULTS / f"agent-{now:%Y%m%d-%H%M%S}.json"

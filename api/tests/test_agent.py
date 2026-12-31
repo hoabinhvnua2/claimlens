@@ -44,7 +44,12 @@ class ScriptedAI:
             content=content,
             stop_reason=self.stop_reason or ("end_turn" if isinstance(turn, str) else "tool_use"),
             model="fake-model",
-            usage=SimpleNamespace(input_tokens=100, output_tokens=20),
+            usage=SimpleNamespace(
+                input_tokens=100,
+                output_tokens=20,
+                cache_creation_input_tokens=50,
+                cache_read_input_tokens=None,  # API trả None khi không có gì để đọc
+            ),
         )
 
 

@@ -119,6 +119,9 @@ class ModelCall(SQLModel, table=True):
     # None là KHÔNG BIẾT (lời gọi lỗi, không nhận được số token), khác với 0.
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # Khi bật prompt caching, input_tokens KHÔNG gồm hai phần này. Tổng token vào là cả ba cộng lại.
+    cache_write_tokens: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    cache_read_tokens: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     duration_ms: int = 0
     error: str | None = None  # loại lỗi hoặc lý do dừng; None là thành công
     at: datetime = Field(

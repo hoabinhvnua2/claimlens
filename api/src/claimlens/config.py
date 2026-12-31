@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     claude_model: str = "claude-haiku-5-5"
     # Model của agent, tách riêng để đổi mà không ảnh hưởng trích xuất. Chưa được đo (bài 20).
     agent_model: str = "claude-haiku-5-5"
+    # Cache phần đầu hội thoại của agent (khái niệm ở agent.py). Tắt được để đo so sánh.
+    agent_prompt_cache: bool = True
     # Mức "cố gắng" suy nghĩ của model: càng cao càng tốn token và chậm hơn.
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 

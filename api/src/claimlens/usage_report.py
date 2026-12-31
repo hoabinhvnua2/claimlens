@@ -31,7 +31,13 @@ def call_cost(call: ModelCall) -> float | None:
     """None khi không biết số token (lời gọi lỗi) hoặc không biết giá của model."""
     if call.input_tokens is None or call.output_tokens is None:
         return None
-    return cost_usd(call.model, call.input_tokens, call.output_tokens)
+    return cost_usd(
+        call.model,
+        call.input_tokens,
+        call.output_tokens,
+        call.cache_write_tokens,
+        call.cache_read_tokens,
+    )
 
 
 def money(calls: Sequence[ModelCall]) -> str:
@@ -42,6 +48,20 @@ def money(calls: Sequence[ModelCall]) -> str:
     if not known:
         return "không rõ"
     return f"{sum(known):.4f}" + (f" (+{unknown} lần không rõ)" if unknown else "")
+
+
+def total_input(calls: Sequence[ModelCall]) -> int:
+    """Mọi token vào, dù có qua cache hay không."""
+    return sum(
+        (call.input_tokens or 0) + call.cache_write_tokens + call.cache_read_tokens
+        for call in calls
+    )
+
+
+def cached_share(calls: Sequence[ModelCall]) -> str:
+    """Bao nhiêu phần trăm token vào được đọc từ cache. Gần 0% là cache đang không có tác dụng."""
+    total = total_input(calls)
+    return f"{sum(call.cache_read_tokens for call in calls) / total:.0%}" if total else "-"
 
 
 def seconds(milliseconds: int) -> str:
@@ -64,8 +84,8 @@ def report(calls: Sequence[ModelCall]) -> str:
     lines = [
         "## Theo loại việc",
         "",
-        "| Việc | Model | Prompt | Lần gọi | Lỗi | Token vào | Token ra | USD | p50 giây | p95 giây |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Việc | Model | Prompt | Lần gọi | Lỗi | Token vào | Từ cache | Token ra | USD | p50 giây | p95 giây |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for (purpose, model, prompt), group in sorted(by_work.items()):
         durations = [call.duration_ms for call in group]
@@ -75,7 +95,8 @@ def report(calls: Sequence[ModelCall]) -> str:
             prompt,
             len(group),
             sum(call.error is not None for call in group),  # True tính là 1
-            sum(call.input_tokens or 0 for call in group),
+            total_input(group),
+            cached_share(group),
             sum(call.output_tokens or 0 for call in group),
             money(group),
             seconds(percentile(durations, 50)),

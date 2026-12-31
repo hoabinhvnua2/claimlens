@@ -27,6 +27,18 @@ def test_cost_uses_both_prices() -> None:
     assert cost_usd("voyage-4-lite", 1_000, 0) is None  # chưa biết giá, không phải miễn phí
 
 
+def test_cached_tokens_have_their_own_prices() -> None:
+    # Haiku: ghi 0,125 và đọc 0,01 USD mỗi triệu token.
+    assert cost_usd("claude-haiku-5-5", 0, 0, cache_write_tokens=1_000_000) == 0.125
+    assert cost_usd("claude-haiku-5-5", 0, 0, cache_read_tokens=1_000_000) == 0.01
+
+
+def test_report_counts_cached_input() -> None:
+    text = report([call(input_tokens=100, cache_write_tokens=100, cache_read_tokens=800)])
+
+    assert "| 1 | 0 | 1000 | 80% | 1000 |" in text  # tổng token vào vẫn là 1.000
+
+
 # Chạy test 5 lần, mỗi dòng một ca: (danh sách, phân vị, kết quả). Xem parametrize ở conftest.py.
 @pytest.mark.parametrize(
     ("values", "percent", "expected"),
@@ -65,7 +77,9 @@ def test_report_splits_work_prompts_and_waiting_time() -> None:
     text = report([call(), call(prompt="new", error="stop_reason=max_tokens"), search])
 
     # Mỗi prompt một dòng, để so trước và sau khi sửa.
-    assert "| agent | claude-haiku-5-5 | abc | 1 | 0 | 1000 | 1000 | 0.0006 | 2.0 | 2.0 |" in text
+    assert (
+        "| agent | claude-haiku-5-5 | abc | 1 | 0 | 1000 | 0% | 1000 | 0.0006 | 2.0 | 2.0 |" in text
+    )
     assert "| agent | claude-haiku-5-5 | new | 1 | 1 |" in text
     # Hồ sơ 1: chờ Claude 2 lần x 2 giây, chờ Voyage 9 giây.
     assert "| 1 | 3 | 1 | 0.0012 (+1 lần không rõ) | 4.0 | 9.0 |" in text

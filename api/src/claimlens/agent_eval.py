@@ -23,13 +23,13 @@ import httpx
 from anthropic import Anthropic, APIError
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from claimlens.agent import SYSTEM_PROMPT, Assessment, assess_claim
 from claimlens.config import Settings
 from claimlens.embeddings import Embedder, Embeddings, InputType
 from claimlens.errors import ClaimError
-from claimlens.models import Claim, ClaimStatus, LineItem
+from claimlens.models import Claim, ClaimStatus, LineItem, ModelCall
 from claimlens.pricing import cost_usd
 from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
@@ -67,7 +67,8 @@ class Run(BaseModel):
     claim: dict[str, Any]  # đúng dạng model đã thấy (tên đã che)
     assessment: Assessment | None
     error: str | None
-    seconds: float
+    seconds: float  # gồm cả lúc đợi hạn mức của Voyage
+    claude_seconds: float = 0.0  # chỉ thời gian chờ Claude; 0 ở các file kết quả cũ
     grades: dict[str, bool | None]
 
 
@@ -167,8 +168,17 @@ def run_case(
         assessment=assessment,
         error=error,
         seconds=time.perf_counter() - start,
+        claude_seconds=claude_seconds(session, claim.id),
         grades=grade(case.expect, snapshot, assessment),
     )
+
+
+def claude_seconds(session: Session, claim_id: int) -> float:
+    """Cộng thời gian các bước agent từ bảng model_call, để không lẫn thời gian đợi Voyage."""
+    calls = session.exec(
+        select(ModelCall).where(ModelCall.claim_id == claim_id, ModelCall.purpose == "agent")
+    )
+    return sum(call.duration_ms for call in calls) / 1000
 
 
 def grade(
@@ -208,7 +218,10 @@ def run_cost(run: Run) -> float:
     a = run.assessment
     if a is None:
         return 0.0
-    return cost_usd(a.model, a.input_tokens, a.output_tokens) or 0.0
+    cost = cost_usd(
+        a.model, a.input_tokens, a.output_tokens, a.cache_write_tokens, a.cache_read_tokens
+    )
+    return cost or 0.0
 
 
 def prompt_version() -> str:
@@ -252,17 +265,23 @@ def report(cases: list[Case], runs: list[Run], settings: Settings, date: str) ->
     steps = sum(len(run.assessment.steps) for run in done if run.assessment)
     tokens_in = sum(run.assessment.input_tokens for run in done if run.assessment)
     tokens_out = sum(run.assessment.output_tokens for run in done if run.assessment)
+    written = sum(run.assessment.cache_write_tokens for run in done if run.assessment)
+    read = sum(run.assessment.cache_read_tokens for run in done if run.assessment)
     total_cost = sum(map(run_cost, runs))
     lines += [
         "",
         f"- Tình huống đạt ở MỌI lần: {stable}/{len(cases)}",
         f"- Lần chạy không ra đề xuất: {len(runs) - len(done)}",
         f"- Lời gọi tool: {steps}, bị từ chối: {refused}",
-        f"- Token: {tokens_in} vào, {tokens_out} ra",
+        (
+            f"- Token: {tokens_in} vào (không cache), {written} ghi cache, {read} đọc cache, "
+            f"{tokens_out} ra"
+        ),
         f"- Chi phí Claude: {total_cost:.4f} USD, trung bình {total_cost / len(runs):.4f} mỗi lần",
         (
             f"- Thời gian trung bình: {sum(r.seconds for r in runs) / len(runs):.1f} giây "
-            "(gồm cả lúc đợi giới hạn của Voyage)"
+            "(gồm cả lúc đợi giới hạn của Voyage), "
+            f"riêng chờ Claude {sum(r.claude_seconds for r in runs) / len(runs):.1f} giây"
         ),
     ]
     return "\n".join(lines) + "\n"

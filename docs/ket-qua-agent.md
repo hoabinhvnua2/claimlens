@@ -67,3 +67,29 @@ Chi phí judge: khoảng 0,33 USD cho 20 lần (lần hỏng: 0,36 USD).
 
 **Giới hạn:** người chấm tay cho đạt tất cả nên mẫu này không đo được judge có bỏ sót lỗi hay không;
 mỗi trường hợp judge chỉ chấm một lần.
+
+## Prompt caching (bài 21)
+
+`api/scripts/evaluate_agent.py --no-cache` rồi `--cache`, đo ngày 31/12/2026: 5 tình huống
+(`hoso_01`, `hoso_02`, `hoso_05`, `hoso_07`, `bien_chung_thai_san`), mỗi tình huống 3 lần. Model
+`claude-haiku-5-5`, effort `medium`, mã prompt `ccb5b24a`.
+
+| 15 lần chạy | Tắt cache | Bật cache |
+| --- | --- | --- |
+| Tổng token vào | 353.296 | 333.249 |
+| Trong đó đọc từ cache | 0 | 261.842 (79%) |
+| Token ra | 30.796 | 28.867 |
+| USD, tổng | 0,0507 | 0,0260 |
+| USD, trung bình mỗi lần | 0,0034 | 0,0017 |
+| Giây chờ Claude, trung bình | 12,6 | 11,8 |
+| Lần chạy đạt | 14/15 | 14/15 |
+
+- Cùng số token của lượt bật cache mà tính theo giá thường thì hết 0,0478 USD, vậy cache giảm
+  **khoảng 46%**. Phần còn lại của chênh lệch là do hai lượt dùng số token khác nhau.
+- **Thực tế sẽ tiết kiệm ít hơn.** Các lần chạy sát nhau nên lần sau đọc lại được cả tool và system
+  prompt của lần trước. Nếu người duyệt cách nhau hơn 5 phút, tính lại (không phải đo) ra khoảng
+  0,0020 USD mỗi lần, giảm khoảng 38%.
+- Chênh lệch 0,8 giây quá nhỏ so với dao động giữa các lần chạy (8 đến 18 giây) để nói cache làm
+  nhanh hơn.
+- Cả hai lượt đều sai đúng một lần, ở `hoso_05` (đòi bổ sung thay vì từ chối). 15 lần chưa đủ để
+  phát hiện thay đổi nhỏ về chất lượng.

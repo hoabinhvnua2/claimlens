@@ -9,6 +9,16 @@
 # - Vì sao ở đây: để hiểu tool use từ gốc nên tự viết. Cách khác: tool runner của SDK (lo vòng
 #   lặp giúp, đang beta) hoặc Claude Managed Agents (Anthropic chạy vòng lặp trên máy của họ).
 #
+# KHÁI NIỆM: prompt caching
+# - Là gì: Anthropic nhớ tạm phần ĐẦU của prompt trong 5 phút. Request sau có phần đầu giống hệt
+#   thì phần đó được đọc lại với giá rẻ. Gần giống cache của CDN, nhưng khớp theo tiền tố.
+# - Mạnh: đọc cache của Haiku chỉ tốn 10% giá. Yếu: lần ghi tốn 125%; đổi một ký tự ở đầu là mất
+#   cache phía sau, nên đừng nhét ngày giờ hay số hồ sơ vào system prompt.
+# - Khi nào dùng: nhiều request chung một đoạn đầu dài (Haiku 5.5: ít nhất 512 token). Gọi một lần
+#   rồi thôi thì lỗ.
+# - Vì sao ở đây: mỗi bước gửi lại toàn bộ hội thoại cũ rồi thêm vào CUỐI. Cách khác: tự đặt mốc
+#   cache vào từng khối; ở đây dùng chế độ tự động, API tự dời mốc theo hội thoại.
+#
 # KHÁI NIỆM: guardrail
 # - Là gì: điều kiện CODE kiểm tra trước khi nhận kết quả của model, giống Guard của NestJS.
 # - Mạnh: không lời nào trong tài liệu "thuyết phục" được code. Yếu: chỉ chặn được điều viết
@@ -28,7 +38,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any, Literal
 
-from anthropic import Anthropic
+from anthropic import Anthropic, omit
 from anthropic.types.beta import BetaMessageParam, BetaToolResultBlockParam, BetaToolUseBlock
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlmodel import Session
@@ -140,8 +150,11 @@ class Assessment(Proposal):
     steps: list[Step]
     version: int  # bản hồ sơ đã đánh giá; hồ sơ sửa sau đó thì đề xuất này đã cũ
     model: str
-    input_tokens: int
+    input_tokens: int  # không gồm phần ghi và đọc cache
     output_tokens: int
+    # Mặc định 0 để đọc được các đề xuất ghi trước khi có cache.
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
 
 
 def check_proposal(
@@ -212,7 +225,7 @@ def assess_claim(
     steps: list[Step] = []
     payout: dict[str, Any] | None = None  # kết quả calculate_payout gần nhất
     found: dict[int, str] = {}  # mọi Điều search_policy đã trả về: số -> tiêu đề
-    input_tokens = output_tokens = 0
+    input_tokens = output_tokens = cache_write = cache_read = 0
 
     system = SYSTEM_PROMPT
     tools = [*TOOLS, SUBMIT]
@@ -236,14 +249,21 @@ def assess_claim(
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
                 messages=messages,
+                # omit: coi như không truyền tham số này (None thì SDK gửi null đi).
+                cache_control={"type": "ephemeral"} if settings.agent_prompt_cache else omit,
             )
             call.model = response.model  # có thể là model dự phòng
             call.input_tokens = response.usage.input_tokens
             call.output_tokens = response.usage.output_tokens
+            # "or 0": API có thể trả None khi không dùng cache.
+            call.cache_write_tokens = response.usage.cache_creation_input_tokens or 0
+            call.cache_read_tokens = response.usage.cache_read_input_tokens or 0
             if response.stop_reason not in ("end_turn", "tool_use"):
                 call.error = f"stop_reason={response.stop_reason}"
         input_tokens += response.usage.input_tokens
         output_tokens += response.usage.output_tokens
+        cache_write += response.usage.cache_creation_input_tokens or 0
+        cache_read += response.usage.cache_read_input_tokens or 0
         # Gửi lại NGUYÊN content, kể cả khối suy nghĩ: API đòi đúng như model đã trả.
         add({"role": "assistant", "content": response.content})
 
@@ -284,6 +304,8 @@ def assess_claim(
                         model=response.model,
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
+                        cache_write_tokens=cache_write,
+                        cache_read_tokens=cache_read,
                     )
                     save(session, claim_id, assessment)
                     return assessment

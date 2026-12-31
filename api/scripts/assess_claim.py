@@ -75,7 +75,13 @@ def main() -> None:
     print(f"cách: {'toàn bộ điều khoản' if args.full_policy else 'RAG'}")
     print(result.model_dump_json(indent=2, exclude={"steps"}))
     print(f"thời gian: {time.perf_counter() - start:.1f} giây, {len(result.steps)} lời gọi tool")
-    cost = cost_usd(result.model, result.input_tokens, result.output_tokens)
+    cost = cost_usd(
+        result.model,
+        result.input_tokens,
+        result.output_tokens,
+        result.cache_write_tokens,
+        result.cache_read_tokens,
+    )
     if cost is not None:
         print(f"chi phí ước tính: {cost:.4f} USD")
 
