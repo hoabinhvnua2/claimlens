@@ -17,6 +17,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import httpx
 from sqlmodel import Session
 
 from claimlens.embeddings import Embedder, Embeddings, InputType
@@ -26,6 +27,13 @@ from claimlens.models import ModelCall
 def short_hash(text: str) -> str:
     """Mã 8 ký tự đổi theo nội dung prompt, để biết hai lần gọi có dùng cùng prompt không."""
     return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+def error_label(error: Exception) -> str:
+    """Loại lỗi, thêm mã HTTP nếu có: 429 và 500 cần cách xử lý khác nhau."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"HTTPStatusError {error.response.status_code}"
+    return type(error).__name__  # lỗi của SDK Claude đã có tên riêng, như RateLimitError
 
 
 @contextmanager
@@ -43,10 +51,10 @@ def track(
         yield call  # nơi gọi chạy phần của nó ở đây
     except Exception as error:
         # Chỉ ghi LOẠI lỗi. Nơi gọi đã tự điền lý do cụ thể hơn thì giữ nguyên.
-        call.error = call.error or type(error).__name__
+        call.error = call.error or error_label(error)
         raise
     finally:
-        # Gồm cả thời gian SDK tự thử lại: đó là thời gian người dùng thật sự phải chờ.
+        # Gồm cả thời gian đợi và gọi lại: đó là thời gian người dùng thật sự phải chờ.
         call.duration_ms = round((time.perf_counter() - start) * 1000)
         session.add(call)
         # Commit ngay: bước sau có lỗi và rollback thì số liệu của lần đã trả tiền vẫn còn.

@@ -7,17 +7,19 @@ import pytest
 from anthropic import APIConnectionError
 from conftest import FakeAI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlmodel import Session, col, select
 from test_agent import SEARCH, ScriptedAI, payout, run, submit
 from test_extraction import PDF, upload
 from test_retrieval import FakeEmbedder
 from test_tools import HOSO_01, add_claim, add_clauses, add_policy
 
-from claimlens import agent_eval, evaluation
+from claimlens import agent_eval, ai, evaluation
 from claimlens.agent import assess_claim
 from claimlens.config import Settings
 from claimlens.errors import ClaimError
 from claimlens.models import ClaimStatus, ModelCall
+from claimlens.usage import error_label
 
 
 def calls(session: Session) -> list[ModelCall]:
@@ -130,3 +132,22 @@ def test_failed_search_is_recorded(session: Session) -> None:
         ("agent", None),
         ("search", "ConnectError"),
     ]
+
+
+def test_http_errors_keep_their_status_code() -> None:
+    request = httpx.Request("POST", "https://example.test")
+    error = httpx.HTTPStatusError("x", request=request, response=httpx.Response(429))
+
+    assert error_label(error) == "HTTPStatusError 429"
+    assert error_label(ValueError("Nguyen Van An")) == "ValueError"
+
+
+def test_claude_client_does_not_wait_ten_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Key giả, để test không phụ thuộc file .env (máy CI không có file đó).
+    monkeypatch.setattr(ai, "get_settings", lambda: Settings(anthropic_api_key=SecretStr("x")))
+
+    # __wrapped__: hàm gốc bên trong @lru_cache, để client giả không bị nhớ lại cho test khác.
+    client = ai.get_ai.__wrapped__()  # chỉ tạo client, chưa gọi mạng
+
+    assert client.timeout == ai.TIMEOUT
+    assert client.max_retries == ai.MAX_RETRIES

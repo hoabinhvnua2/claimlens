@@ -120,7 +120,7 @@ def test_voyage_request_and_order() -> None:
 
 
 def test_voyage_error_is_raised_without_the_key() -> None:
-    http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(429)))
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(401)))
     embedder = VoyageEmbedder("secret", "https://example.test", "m", http)
 
     # "as error": giữ lại lỗi để kiểm tra tiếp. error.value là chính object lỗi.
@@ -128,3 +128,61 @@ def test_voyage_error_is_raised_without_the_key() -> None:
         embedder.embed(["a"], "query")
 
     assert "secret" not in str(error.value)
+
+
+def flaky_voyage(*failures: int | Exception) -> tuple[VoyageEmbedder, list[float]]:
+    """Voyage giả: lần lượt trả các lỗi đã cho (mã HTTP hoặc exception), sau đó thành công.
+
+    Trả kèm danh sách số giây code ĐỊNH đợi; test không đợi thật.
+    """
+    left = list(failures)
+    waits: list[float] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if left:
+            failure = left.pop(0)
+            if isinstance(failure, Exception):
+                raise failure
+            return httpx.Response(failure)
+        data = [{"index": 0, "embedding": [1.0]}]
+        return httpx.Response(200, json={"data": data, "usage": {"total_tokens": 1}})
+
+    http = httpx.Client(transport=httpx.MockTransport(respond))
+    # waits.append thay cho time.sleep: ghi lại số giây rồi chạy tiếp ngay.
+    return VoyageEmbedder("secret", "https://example.test", "m", http, wait=waits.append), waits
+
+
+# Mỗi dòng: (các lỗi gặp phải trước khi thành công, số giây phải đợi).
+@pytest.mark.parametrize(
+    ("failures", "expected"),
+    [
+        ([429], [15]),
+        ([429, 429], [15, 30]),
+        ([503], [1]),
+        ([httpx.ConnectError("mất mạng"), 500], [1, 2]),
+    ],
+)
+def test_temporary_errors_are_retried(
+    failures: list[int | Exception], expected: list[float]
+) -> None:
+    embedder, waits = flaky_voyage(*failures)
+
+    assert embedder.embed(["a"], "query").vectors == [[1.0]]
+    assert waits == expected
+
+
+@pytest.mark.parametrize(
+    ("failures", "waited"),
+    [
+        ([429, 429, 429], [15, 30]),  # hết lượt thì bỏ cuộc, không lặp mãi
+        ([401], []),  # key sai: gọi lại vẫn sai
+        ([400], []),
+    ],
+)
+def test_retrying_stops(failures: list[int], waited: list[float]) -> None:
+    embedder, waits = flaky_voyage(*failures)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        embedder.embed(["a"], "query")
+
+    assert waits == waited
