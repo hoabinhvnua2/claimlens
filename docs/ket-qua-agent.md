@@ -122,3 +122,7 @@ Prompt hỏng (`samples/prompts/agent_broken.txt`) bỏ các bước tìm điề
 quả đã lưu (không gọi model): bốn lượt của prompt hiện tại vẫn đạt (15/15, 14/15, 14/15, 14/15),
 prompt hỏng bị chặn bởi cả hai điều kiện. Điều kiện này được nghĩ ra từ chính kết quả trên nên chưa
 được kiểm chứng độc lập; cần thử với một prompt hỏng kiểu khác.
+
+**Lượt đầu trên GitHub** (`eval.yml`, 31/12/2026, prompt `ccb5b24a`): 14/15, gate đạt, 0,0261 USD, 8 phút
+56 giây. Lần sai là `hoso_02` lần 1: kết luận đúng nhưng sai dòng bị loại và thiếu Điều bắt buộc.
+Cộng năm lượt của prompt hiện tại trên 5 tình huống này: 71/75.
