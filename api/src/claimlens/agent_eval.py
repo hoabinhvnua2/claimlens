@@ -31,21 +31,21 @@ from typing import Any, Literal
 import httpx
 from anthropic import Anthropic, APIError
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Engine
-from sqlmodel import Session, select
+from sqlalchemy import Engine, delete
+from sqlmodel import Session, col, select
 
 from claimlens.agent import SYSTEM_PROMPT, Assessment, assess_claim
 from claimlens.config import Settings
 from claimlens.embeddings import Embedder, Embeddings, InputType
 from claimlens.errors import ClaimError
-from claimlens.models import Claim, ClaimStatus, LineItem, ModelCall
+from claimlens.models import AuditLog, Claim, ClaimStatus, LineItem, ModelCall
 from claimlens.pricing import cost_usd
 from claimlens.rules import check_claim
 from claimlens.schemas import ClaimData
 from claimlens.tools import get_claim
 from claimlens.usage import short_hash
 
-CRITERIA = ("recommendation", "payout", "excluded", "articles")
+CRITERIA = ("recommendation", "payout", "excluded", "articles", "notes")
 
 # Bộ nhỏ cho gate, có đủ ba loại đề xuất. Hai lượt đo ngày 31/12/2026 đều đạt 14/15.
 GATE_CASES = ("hoso_01", "hoso_02", "hoso_05", "hoso_07", "bien_chung_thai_san")
@@ -61,6 +61,17 @@ class Expected(BaseModel):
     payout_vnd: int | None  # None: không chấm
     excluded: list[int] | None  # vị trí dòng (từ 0) phải bị loại; None: không chấm
     articles: list[int]  # các Điều bắt buộc phải trích; [] là không chấm
+    # Vị trí (từ 0) các ghi chú phải nêu làm nguồn, đúng và đủ; [] là không được nêu ghi chú nào.
+    notes: list[int] | None = None  # None: không chấm
+
+
+class CaseNote(BaseModel):
+    """Ghi chú người duyệt đã viết ở một hồ sơ trước của cùng bệnh viện."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approved", "rejected"]
+    note: str
 
 
 class Case(BaseModel):
@@ -71,7 +82,8 @@ class Case(BaseModel):
     sample: str | None = None  # file đáp án trích xuất trong samples/
     claim: ClaimData | None = None  # hoặc dữ liệu viết thẳng trong file tình huống
     expect: Expected
-    note: str = ""
+    note: str = ""  # lời giải thích cho người đọc file, agent không thấy
+    past_notes: list[CaseNote] = []  # trí nhớ có sẵn khi agent chạy
 
 
 class Run(BaseModel):
@@ -87,8 +99,8 @@ class Run(BaseModel):
     grades: dict[str, bool | None]
 
 
-def load_cases(samples: Path) -> list[Case]:
-    raw = json.loads((samples / "agent_cases.json").read_text(encoding="utf-8"))
+def load_cases(samples: Path, file: str = "agent_cases.json") -> list[Case]:
+    raw = json.loads((samples / file).read_text(encoding="utf-8"))
     return [Case.model_validate(item) for item in raw]
 
 
@@ -111,13 +123,37 @@ def build_claim(case: Case, samples: Path) -> Claim:
     return claim
 
 
+def add_past_notes(session: Session, case: Case, hospital: str | None) -> list[int]:
+    """Tạo các hồ sơ cũ đã quyết định kèm ghi chú; trả về số của chúng theo đúng thứ tự."""
+    ids = []
+    for past in case.past_notes:
+        old = Claim(
+            hospital=hospital,
+            status=ClaimStatus(past.decision),
+            file_path="eval",
+            media_type="application/pdf",
+        )
+        session.add(old)
+        session.flush()  # để có id
+        assert old.id is not None
+        changes = {"status": ["needs_review", past.decision], "note": [None, past.note]}
+        session.add(AuditLog(claim_id=old.id, action="decision", actor="eval", changes=changes))
+        ids.append(old.id)
+    return ids
+
+
 @contextmanager
 def rolled_back_session(engine: Engine) -> Iterator[Session]:
-    """Session mà mọi thay đổi, kể cả đã commit(), đều bị hủy khi ra khỏi khối with."""
+    """Session mà mọi thay đổi, kể cả đã commit(), đều bị hủy khi ra khỏi khối with.
+
+    Bên trong không thấy ghi chú có sẵn trong database, để máy nào chạy eval cũng ra như nhau. Lệnh
+    xóa nằm ở đây, sát rollback, để không ai gọi nhầm nó trên dữ liệu thật.
+    """
     with engine.connect() as connection:
         transaction = connection.begin()
         try:
             with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+                session.execute(delete(AuditLog).where(col(AuditLog.action) == "decision"))
                 yield session
         finally:
             transaction.rollback()
@@ -168,6 +204,7 @@ def run_case(
 ) -> Run:
     claim = build_claim(case, samples)
     session.add(claim)
+    note_ids = add_past_notes(session, case, claim.hospital)
     session.commit()
     assert claim.id is not None
     snapshot = get_claim(session, claim.id)
@@ -187,7 +224,7 @@ def run_case(
         error=error,
         seconds=time.perf_counter() - start,
         claude_seconds=claude_seconds(session, claim.id),
-        grades=grade(case.expect, snapshot, assessment),
+        grades=grade(case.expect, snapshot, assessment, note_ids),
     )
 
 
@@ -200,7 +237,10 @@ def claude_seconds(session: Session, claim_id: int) -> float:
 
 
 def grade(
-    expect: Expected, claim: dict[str, Any], assessment: Assessment | None
+    expect: Expected,
+    claim: dict[str, Any],
+    assessment: Assessment | None,
+    note_ids: list[int],  # số hồ sơ thật của các ghi chú, database sinh ra lúc chạy
 ) -> dict[str, bool | None]:
     """True/False cho từng tiêu chí; None là không chấm. Không ra đề xuất thì tính là SAI."""
     graded = {
@@ -208,6 +248,7 @@ def grade(
         "payout": expect.payout_vnd is not None,
         "excluded": expect.excluded is not None,
         "articles": bool(expect.articles),
+        "notes": expect.notes is not None,
     }
     if assessment is None:
         return {name: False if wanted else None for name, wanted in graded.items()}
@@ -224,6 +265,7 @@ def grade(
         "payout": assessment.payout_vnd == expect.payout_vnd,
         "excluded": actual_lines == wanted_lines,
         "articles": set(expect.articles) <= cited,  # "<=": là tập con
+        "notes": set(assessment.note_claim_ids) == {note_ids[i] for i in expect.notes or []},
     }
     return {name: correct[name] if graded[name] else None for name in CRITERIA}
 

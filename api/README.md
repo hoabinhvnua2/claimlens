@@ -32,6 +32,7 @@ api/
 | `rules.py` | luật kiểm tra hồ sơ, hàm thuần | |
 | `embeddings.py`, `retrieval.py`, `hybrid.py`, `rerank.py` | tìm điều khoản | |
 | `tools.py`, `agent.py` | hàm tra cứu và tính tiền, vòng lặp agent | |
+| `memory.py` | ghi chú cũ của cùng bệnh viện cho agent | |
 | `mcp_server.py` | tool chỉ đọc cho Claude Desktop | |
 | `evaluation.py`, `agent_eval.py`, `judge.py` | đo độ chính xác | |
 

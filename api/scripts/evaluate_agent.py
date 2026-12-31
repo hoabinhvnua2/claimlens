@@ -8,6 +8,7 @@ Chạy trong api/ (cần database đã migrate, seed và index điều khoản):
   uv run python scripts/evaluate_agent.py --yes --gate       # eval hồi quy: 5 tình huống x 3 lần
   uv run python scripts/evaluate_agent.py --yes --gate --prompt-file ../samples/prompts/agent_broken.txt
 Hồ sơ thử bị hủy sau mỗi lần chạy; kết quả nằm trong data/eval/.
+--memory dùng samples/memory_cases.json; thêm --no-notes để đo khi agent không có ghi chú nào.
 --gate không đạt ngưỡng thì thoát với mã 1. Mã khác 0 là cách một lệnh báo hỏng (giống
 process.exit(1) của Node), GitHub Actions dựa vào đó để đánh dấu đỏ.
 """
@@ -55,8 +56,10 @@ def main() -> None:
         "--gate", action="store_true", help="chạy bộ nhỏ, kém ngưỡng thì mã thoát 1"
     )
     parser.add_argument("--prompt-file", type=Path, help="dùng system prompt trong file này")
+    parser.add_argument("--memory", action="store_true", help="chạy các tình huống có ghi chú cũ")
+    parser.add_argument("--no-notes", action="store_true", help="bỏ ghi chú cũ, để so sánh")
     args = parser.parse_args()
-    if args.gate and (args.cases or args.runs is not None):
+    if args.gate and (args.cases or args.runs is not None or args.memory):
         # Ngưỡng chỉ đúng với đúng bộ tình huống và số lần đã đo.
         parser.error("--gate tự chọn tình huống và số lần chạy")
     wanted = GATE_CASES if args.gate else args.cases
@@ -66,7 +69,12 @@ def main() -> None:
     settings = get_settings()
     if args.cache is not None:
         settings = settings.model_copy(update={"agent_prompt_cache": args.cache})
-    cases = [c for c in load_cases(SAMPLES) if not wanted or c.id in wanted]
+    file = "memory_cases.json" if args.memory else "agent_cases.json"
+    cases = [c for c in load_cases(SAMPLES, file) if not wanted or c.id in wanted]
+    if args.no_notes:
+        for case in cases:
+            case.past_notes = []
+            case.expect.notes = None  # không có ghi chú thì không chấm việc nêu nguồn
     if not cases or runs_per_case < 1:
         print("Không có gì để chạy")
         return

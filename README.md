@@ -118,4 +118,4 @@ Code comments are in Vietnamese: the project is built to learn from.
 
 ## Not done yet
 
-Agent memory, prompt versioning experiments and operations (cost and latency tracking, regression evals).
+Prompt versioning experiments, and summaries of older reviewer notes once a hospital has many of them.

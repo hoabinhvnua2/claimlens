@@ -554,4 +554,4 @@ Bên dưới, client MCP vẫn dùng tool use để gọi.
 
 ## Chưa làm
 
-Memory (14), vận hành (21).
+Bài 21 (vận hành) và 14 (memory) đã có code và số đo, nhưng phần tóm tắt ở tài liệu này chưa viết.

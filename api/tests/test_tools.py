@@ -170,7 +170,13 @@ def test_bad_tool_calls_are_refused(session: Session, name: str, arguments: dict
 
 def test_the_model_is_offered_read_and_calculate_tools_only() -> None:
     names = [tool["name"] for tool in TOOLS]
-    assert names == ["get_claim", "get_policy", "search_policy", "calculate_payout"]
+    assert names == [
+        "get_claim",
+        "get_policy",
+        "search_policy",
+        "recall_notes",
+        "calculate_payout",
+    ]
 
 
 # Kế thừa bản giả và ghi lại mỗi lần gọi, để đếm số request. super().embed: gọi hàm của lớp cha.
